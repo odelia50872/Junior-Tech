@@ -5,7 +5,7 @@ version: "3.9"
 #
 # Services:
 #   frontend  – React / Vite dev server   → http://localhost:5173
-#   backend   – Node.js / Express API     → http://localhost:3000
+#   backend   – FastAPI (Python)          → http://localhost:8000
 #   db        – PostgreSQL (local dev)    → localhost:5432
 #
 # The database in production is Supabase.
@@ -23,15 +23,15 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-      target: development          # use the dev stage
+      target: development
     container_name: juniortech_frontend
     ports:
       - "5173:5173"
     volumes:
-      - ./frontend:/app            # live reload: mount source into container
-      - frontend_node_modules:/app/node_modules   # keep container's node_modules
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
     environment:
-      - VITE_API_URL=${VITE_API_URL:-http://localhost:3000}
+      - VITE_API_URL=${VITE_API_URL:-http://localhost:8000}
       - VITE_SUPABASE_URL=${VITE_SUPABASE_URL}
       - VITE_SUPABASE_ANON_KEY=${VITE_SUPABASE_ANON_KEY}
     depends_on:
@@ -42,26 +42,20 @@ services:
     restart: unless-stopped
 
   # ----------------------------------------------------------
-  # Backend – Node.js / Express REST API
+  # Backend – FastAPI (Python)
   # ----------------------------------------------------------
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-      target: development          # use the dev stage
+    build: ./backend
     container_name: juniortech_backend
     ports:
-      - "3000:3000"
+      - "8000:8000"
     volumes:
-      - ./backend:/app             # live reload
-      - backend_node_modules:/app/node_modules
+      - ./backend:/app
+    env_file:
+      - .env
     environment:
-      - NODE_ENV=${NODE_ENV:-development}
-      - BACKEND_PORT=${BACKEND_PORT:-3000}
-      - DATABASE_URL=${DATABASE_URL}
       - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      - SUPABASE_KEY=${SUPABASE_KEY}
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - JWT_SECRET=${JWT_SECRET}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}
@@ -71,7 +65,7 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
       timeout: 5s
       start_period: 15s
@@ -82,19 +76,19 @@ services:
 
   # ----------------------------------------------------------
   # Database – PostgreSQL (local development only)
-  # In production, use Supabase and point DATABASE_URL there.
+  # In production, use Supabase and point SUPABASE_URL there.
   # ----------------------------------------------------------
   db:
     image: postgres:16-alpine
     container_name: juniortech_db
     ports:
-      - "5432:5432"               # expose only for local DB tools
+      - "5432:5432"
     environment:
       - POSTGRES_DB=${POSTGRES_DB:-juniortech}
       - POSTGRES_USER=${POSTGRES_USER:-juniortech_user}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}   # required — set in .env
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
     volumes:
-      - postgres_data:/var/lib/postgresql/data   # persist data between restarts
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-juniortech_user} -d ${POSTGRES_DB:-juniortech}"]
       interval: 10s
@@ -111,11 +105,9 @@ services:
 volumes:
   postgres_data:
   frontend_node_modules:
-  backend_node_modules:
 
 # ----------------------------------------------------------
-# Internal network — services talk to each other by name
-# (e.g. the backend connects to `db:5432`)
+# Internal network
 # ----------------------------------------------------------
 networks:
   juniortech_net:
