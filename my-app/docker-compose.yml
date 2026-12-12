@@ -60,8 +60,7 @@ services:
       - JOB_SCRAPE_CRON=${JOB_SCRAPE_CRON:-0 6 * * *}
       - RESPONSE_RATE_CRON=${RESPONSE_RATE_CRON:-0 7 * * *}
     depends_on:
-      db:
-        condition: service_healthy
+      - db
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
