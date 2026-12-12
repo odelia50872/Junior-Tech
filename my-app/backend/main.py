@@ -11,7 +11,7 @@ app = FastAPI(title="JuniorTech API")
 # ─── CORS ────────────────────────────────────────────────────────────────────
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],  # כתובת ה-React
+    allow_origins=["http://localhost:5173", "http://localhost:3000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -28,11 +28,11 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 @app.get("/health")
 def health_check():
     """
-    בודק שהשרת עולה ושיש תקשורת עם Supabase.
-    מחזיר status: ok אם הכל תקין.
+    Checks that the server is running and can reach Supabase.
+    Returns status: ok if everything is healthy.
     """
     try:
-        # שאילתה קלה לטבלת users — רק לוודא חיבור
+        # Lightweight query just to verify the DB connection
         supabase.table("users").select("id").limit(1).execute()
         db_status = "connected"
     except Exception as e:
@@ -43,3 +43,36 @@ def health_check():
         "server": "JuniorTech Backend",
         "database": db_status,
     }
+
+
+# ─── System stats (S1 – landing page live counter) ───────────────────────────
+@app.get("/api/system/stats")
+def get_system_stats():
+    """
+    Returns live system stats for display on the S1 landing page.
+    - active_jobs:      number of currently active job listings
+    - total_users:      number of registered users
+    - total_companies:  number of companies in the system
+    """
+    try:
+        active_jobs = supabase.table("jobs") \
+            .select("id", count="exact") \
+            .eq("is_active", True) \
+            .execute()
+
+        total_users = supabase.table("users") \
+            .select("id", count="exact") \
+            .execute()
+
+        total_companies = supabase.table("companies") \
+            .select("id", count="exact") \
+            .execute()
+
+        return {
+            "active_jobs":      active_jobs.count,
+            "total_users":      total_users.count,
+            "total_companies":  total_companies.count,
+        }
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not fetch stats: {str(e)}")
