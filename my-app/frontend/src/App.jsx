@@ -1,59 +1,75 @@
-import { useEffect, useState } from 'react'
-import LoginForm from './components/LoginForm'
+/**
+ * App.jsx  —  Landing / Login Screen (S1)
+ *
+ * This file is the top-level layout shell only.
+ * Each section is owned by a separate developer in its own component file:
+ *
+ *   StatsWidget      → Developer #1   (src/components/StatsWidget.jsx)
+ *   LoginBox         → Developers #2 & #3  (src/components/LoginBox.jsx)
+ *   JobsPreview      → Developer #4   (src/components/JobsPreview.jsx)
+ *   FeaturedContent  → Developer #5   (src/components/FeaturedContent.jsx)
+ *
+ * To add a new screen or route, extend the router here — do NOT move
+ * business logic into this file.
+ */
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001'
+import React from 'react'
+import StatsWidget     from './components/StatsWidget'
+import LoginBox        from './components/LoginBox'
+import JobsPreview     from './components/JobsPreview'
+import FeaturedContent from './components/FeaturedContent'
 
-function App() {
-  const [stats, setStats] = useState(null)
-  const [error, setError] = useState(false)
-
-  useEffect(() => {
-    fetch(`${API_URL}/api/system/stats`)
-      .then(res => {
-        if (!res.ok) throw new Error()
-        return res.json()
-      })
-      .then(data => setStats(data))
-      .catch(() => setError(true))
-  }, [])
-
+export default function App() {
   return (
     <div style={styles.page}>
-      <h1 style={styles.title}>JuniorTech 🚀</h1>
-      <p style={styles.subtitle}>פלטפורמת חיפוש עבודה וניהול קריירה לג'וניורים</p>
+
+      {/* ── Header ───────────────────────────────────────────── */}
+      <header style={styles.header}>
+        <h1 style={styles.title}>JuniorTech 🚀</h1>
+        <p style={styles.subtitle}>
+          פלטפורמת חיפוש עבודה וניהול קריירה לג'וניורים
+        </p>
+      </header>
 
       <hr style={styles.divider} />
 
-      {/* Stats מבת 1 */}
-      <div style={styles.statBox}>
-        {error ? (
-          <p style={styles.error}>לא ניתן לטעון נתוני המערכת</p>
-        ) : !stats ? (
-          <p style={styles.loading}>טוען נתונים...</p>
-        ) : (
-          <>
-            <StatItem value={stats.active_jobs}     label="משרות פעילות במערכת" />
-            <StatItem value={stats.total_users}     label="משתמשים רשומים"       />
-            <StatItem value={stats.total_companies} label="חברות במערכת"         />
-          </>
-        )}
-      </div>
+      {/* ── Live stats (Dev #1) ───────────────────────────────── */}
+      <section style={styles.section}>
+        <SectionTitle>סטטיסטיקות מערכת</SectionTitle>
+        <StatsWidget />
+      </section>
 
       <hr style={styles.divider} />
 
-      {/* טופס התחברות מבת 3 */}
-      <LoginForm />
+      {/* ── Login / Register (Dev #2 & #3) ───────────────────── */}
+      <section style={styles.section}>
+        <SectionTitle>כניסה למערכת</SectionTitle>
+        <LoginBox />
+      </section>
+
+      <hr style={styles.divider} />
+
+      {/* ── Jobs preview (Dev #4 — this developer) ───────────── */}
+      <section style={styles.section}>
+        <SectionTitle>משרות אחרונות</SectionTitle>
+        <JobsPreview />
+      </section>
+
+      <hr style={styles.divider} />
+
+      {/* ── Featured content (Dev #5) ─────────────────────────── */}
+      <section style={styles.section}>
+        <SectionTitle>תוכן מומלץ</SectionTitle>
+        <FeaturedContent />
+      </section>
+
     </div>
   )
 }
 
-function StatItem({ value, label }) {
-  return (
-    <div style={styles.statItem}>
-      <span style={styles.statValue}>{value}</span>
-      <span style={styles.statLabel}>{label}</span>
-    </div>
-  )
+/** Uniform section heading, RTL-aligned. */
+function SectionTitle({ children }) {
+  return <h2 style={styles.sectionTitle}>{children}</h2>
 }
 
 const styles = {
@@ -61,51 +77,33 @@ const styles = {
     fontFamily: 'sans-serif',
     padding: '3rem 2rem',
     direction: 'rtl',
-    maxWidth: '600px',
+    maxWidth: '680px',
     margin: '0 auto',
+  },
+  header: {
     textAlign: 'center',
+    marginBottom: '1rem',
   },
   title: {
     fontSize: '2.5rem',
-    marginBottom: '0.5rem',
+    marginBottom: '0.4rem',
   },
   subtitle: {
     fontSize: '1.1rem',
     color: '#555',
-    marginBottom: '1.5rem',
   },
   divider: {
-    marginBottom: '2rem',
-    borderColor: '#eee',
+    margin: '2rem 0',
+    borderColor: '#e5e7eb',
   },
-  statBox: {
-    display: 'flex',
-    justifyContent: 'center',
-    gap: '2rem',
-    flexWrap: 'wrap',
-    marginBottom: '2rem',
+  section: {
+    marginBottom: '0.5rem',
   },
-  statItem: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    backgroundColor: '#f4f7ff',
-    borderRadius: '12px',
-    padding: '1.2rem 2rem',
-    minWidth: '140px',
+  sectionTitle: {
+    fontSize: '1.2rem',
+    color: '#1e3a5f',
+    marginBottom: '1rem',
+    borderRight: '4px solid #2563eb',
+    paddingRight: '0.6rem',
   },
-  statValue: {
-    fontSize: '2.5rem',
-    fontWeight: 'bold',
-    color: '#2563eb',
-  },
-  statLabel: {
-    fontSize: '0.9rem',
-    color: '#444',
-    marginTop: '0.3rem',
-  },
-  loading: { color: '#888' },
-  error:   { color: '#dc2626' },
 }
-
-export default App
