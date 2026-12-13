@@ -13,7 +13,7 @@ app = FastAPI(title="JuniorTech API")
 # CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Vite frontend
+    allow_origins=["http://localhost:5173", "http://localhost:3000", "http://localhost:8001"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -32,6 +32,10 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 # ── Health check ──────────────────────────────────────────────────────────────
 @app.get("/health")
 def health_check():
+    """
+    Checks that the server is running and can reach Supabase.
+    Returns status: ok if everything is healthy.
+    """
     try:
         supabase.table("users").select("id").limit(1).execute()
         db_status = "connected"
@@ -45,7 +49,33 @@ def health_check():
     }
 
 
-# ── Login ─────────────────────────────────────────────────────────────────────
+# ── System stats (בת 1) ───────────────────────────────────────────────────────
+@app.get("/api/system/stats")
+def get_system_stats():
+    """
+    Returns live system stats for display on the S1 landing page.
+    """
+    try:
+        active_jobs = supabase.table("jobs") \
+            .select("id", count="exact") \
+            .eq("is_active", True) \
+            .execute()
+        total_users = supabase.table("users") \
+            .select("id", count="exact") \
+            .execute()
+        total_companies = supabase.table("companies") \
+            .select("id", count="exact") \
+            .execute()
+        return {
+            "active_jobs":     active_jobs.count,
+            "total_users":     total_users.count,
+            "total_companies": total_companies.count,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Could not fetch stats: {str(e)}")
+
+
+# ── Login (בת 3) ──────────────────────────────────────────────────────────────
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
@@ -53,6 +83,10 @@ class LoginRequest(BaseModel):
 
 @app.post("/api/auth/login")
 def login(body: LoginRequest):
+    """
+    Validates email + password against the users table in Supabase.
+    Returns user details on success, 401 on failure.
+    """
     result = (
         supabase.table("users")
         .select("id, full_name, email, hashed_password, career_stage")
