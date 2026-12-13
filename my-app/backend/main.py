@@ -25,6 +25,14 @@ SUPABASE_KEY: str = os.getenv("SUPABASE_KEY", "")
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
+# Fix SSL for NetFree / corporate proxy — patch the internal httpx session
+import httpx
+supabase.postgrest.session = httpx.Client(
+    base_url=supabase.postgrest.session.base_url,
+    headers=dict(supabase.postgrest.session.headers),
+    verify=False,
+)
+
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
