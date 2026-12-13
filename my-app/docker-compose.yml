@@ -46,7 +46,7 @@ services:
     build: ./backend
     container_name: juniortech_backend
     ports:
-      - "8000:8000"
+      - "8001:8000"
     volumes:
       - ./backend:/app
     env_file:
