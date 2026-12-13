@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import LoginForm from './components/LoginForm'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001'
 
 function App() {
   const [stats, setStats] = useState(null)
@@ -23,9 +24,10 @@ function App() {
 
       <hr style={styles.divider} />
 
+      {/* Stats מבת 1 */}
       <div style={styles.statBox}>
         {error ? (
-          <p style={styles.error}>לא ניתן לטעון נתונים מהשרת</p>
+          <p style={styles.error}>לא ניתן לטעון נתוני המערכת</p>
         ) : !stats ? (
           <p style={styles.loading}>טוען נתונים...</p>
         ) : (
@@ -36,6 +38,11 @@ function App() {
           </>
         )}
       </div>
+
+      <hr style={styles.divider} />
+
+      {/* טופס התחברות מבת 3 */}
+      <LoginForm />
     </div>
   )
 }
@@ -76,6 +83,7 @@ const styles = {
     justifyContent: 'center',
     gap: '2rem',
     flexWrap: 'wrap',
+    marginBottom: '2rem',
   },
   statItem: {
     display: 'flex',
@@ -96,12 +104,8 @@ const styles = {
     color: '#444',
     marginTop: '0.3rem',
   },
-  loading: {
-    color: '#888',
-  },
-  error: {
-    color: '#dc2626',
-  },
+  loading: { color: '#888' },
+  error:   { color: '#dc2626' },
 }
 
 export default App
