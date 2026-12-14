@@ -13,7 +13,7 @@
 
 import React, { useEffect, useState } from 'react'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001'
 
 export default function JobsPreview() {
   const [jobs,  setJobs]  = useState([])
@@ -25,7 +25,7 @@ export default function JobsPreview() {
         if (!res.ok) throw new Error('jobs preview fetch failed')
         return res.json()
       })
-      .then(data => setJobs(data))
+      .then(data => setJobs(data.jobs))
       .catch(() => setError(true))
   }, [])
 
