@@ -4,7 +4,6 @@
 # Services:
 #   frontend  – React / Vite dev server   → http://localhost:5173
 #   backend   – FastAPI (Python)          → http://localhost:8000
-#   db        – PostgreSQL (local dev)    → localhost:5432
 #
 # The database in production is Supabase.
 # The local `db` service is provided so the team can develop
@@ -62,8 +61,7 @@ services:
       - PYTHONHTTPSVERIFY=0
       - CURL_CA_BUNDLE=
       - REQUESTS_CA_BUNDLE=
-    depends_on:
-      - db
+ 
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
@@ -78,32 +76,11 @@ services:
   # Database – PostgreSQL (local development only)
   # In production, use Supabase and point SUPABASE_URL there.
   # ----------------------------------------------------------
-  db:
-    image: postgres:16-alpine
-    container_name: juniortech_db
-    ports:
-      - "5432:5432"
-    environment:
-      - POSTGRES_DB=${POSTGRES_DB:-juniortech}
-      - POSTGRES_USER=${POSTGRES_USER:-juniortech_user}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-juniortech_user} -d ${POSTGRES_DB:-juniortech}"]
-      interval: 10s
-      timeout: 5s
-      start_period: 10s
-      retries: 5
-    networks:
-      - juniortech_net
-    restart: unless-stopped
-
+  
 # ----------------------------------------------------------
 # Named volumes
 # ----------------------------------------------------------
 volumes:
-  postgres_data:
   frontend_node_modules:
 
 # ----------------------------------------------------------
