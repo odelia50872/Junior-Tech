@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from supabase import create_client, Client
 from pydantic import BaseModel, EmailStr
 from passlib.context import CryptContext
+from typing import Optional
 import os
 
 load_dotenv()
@@ -120,3 +121,110 @@ def login(body: LoginRequest):
             "career_stage": user["career_stage"],
         },
     }
+
+
+# ── Categories (בת 5) ─────────────────────────────────────────────────────────
+
+# Allowed category values — extend this list as the product grows.
+VALID_CATEGORIES = [
+    "frontend",
+    "backend",
+    "fullstack",
+    "mobile",
+    "devops",
+    "data",
+    "design",
+    "qa",
+    "other",
+]
+
+
+class UpdateCategoryRequest(BaseModel):
+    category: str
+
+
+@app.patch("/api/jobs/{job_id}/category")
+def update_job_category(job_id: str, body: UpdateCategoryRequest):
+    """
+    Updates the category field of an existing job.
+
+    Path param : job_id  — UUID of the job record in Supabase.
+    Body       : { "category": "<value>" }  — must be one of VALID_CATEGORIES.
+
+    Returns the full updated job record on success.
+    HTTP 400 — invalid / missing category value.
+    HTTP 404 — job_id not found in the jobs table.
+    HTTP 500 — unexpected DB / server error.
+    """
+    # ── 1. Validate category value ───────────────────────────────────────────
+    category = body.category.strip().lower() if body.category else ""
+    if not category or category not in VALID_CATEGORIES:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"ערך קטגוריה לא תקין: '{body.category}'. "
+                f"ערכים מותרים: {', '.join(VALID_CATEGORIES)}"
+            ),
+        )
+
+    # ── 2. Verify the job exists ─────────────────────────────────────────────
+    try:
+        existing = (
+            supabase.table("jobs")
+            .select("id")
+            .eq("id", job_id)
+            .single()
+            .execute()
+        )
+    except Exception as e:
+        # supabase-py raises an exception when .single() finds no row
+        err_msg = str(e).lower()
+        if "no rows" in err_msg or "pgrst116" in err_msg or "json" in err_msg:
+            raise HTTPException(
+                status_code=404,
+                detail=f"משרה עם מזהה {job_id} לא נמצאה"
+            )
+        raise HTTPException(
+            status_code=500,
+            detail=f"שגיאה בגישה למסד הנתונים: {str(e)}"
+        )
+
+    if not existing.data:
+        raise HTTPException(
+            status_code=404,
+            detail=f"משרה עם מזהה {job_id} לא נמצאה"
+        )
+
+    # ── 3. Perform the update ────────────────────────────────────────────────
+    try:
+        result = (
+            supabase.table("jobs")
+            .update({"category": category})
+            .eq("id", job_id)
+            .execute()
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"עדכון הקטגוריה נכשל: {str(e)}"
+        )
+
+    if not result.data:
+        raise HTTPException(
+            status_code=500,
+            detail="עדכון הקטגוריה לא הצליח — לא הוחזרו נתונים"
+        )
+
+    return {
+        "message": "הקטגוריה עודכנה בהצלחה",
+        "job": result.data[0],
+    }
+
+
+@app.get("/api/jobs/categories")
+def get_valid_categories():
+    """
+    Returns the list of allowed category values.
+    The frontend uses this to populate the category selector dynamically.
+    """
+    return {"categories": VALID_CATEGORIES}
