@@ -14,12 +14,39 @@
  */
 
 import React from 'react'
-import StatsWidget     from './components/StatsWidget'
-import LoginBox        from './components/LoginBox'
-import JobsPreview     from './components/JobsPreview'
-import FeaturedContent from './components/FeaturedContent'
+import { Routes, Route } from 'react-router-dom'
+import StatsWidget             from './components/StatsWidget'
+import LoginBox                from './components/LoginBox'
+import JobsPreview             from './components/JobsPreview'
+import FeaturedContent         from './components/FeaturedContent'
+import ProtectedRoute          from './components/ProtectedRoute'
+import JuniorDashboard         from './pages/JuniorDashboard'
+import ContentManagerDashboard from './pages/ContentManagerDashboard'
 
 export default function App() {
+  return (
+    <Routes>
+      {/* ── S1: Landing page ───────────────────────────────────── */}
+      <Route path="/" element={<S1Landing />} />
+
+      {/* ── S3: Junior dashboard (protected) ───────────────────── */}
+      <Route path="/dashboard" element={
+        <ProtectedRoute role="junior">
+          <JuniorDashboard />
+        </ProtectedRoute>
+      } />
+
+      {/* ── S12: Content manager (protected) ───────────────────── */}
+      <Route path="/content" element={
+        <ProtectedRoute role="content_manager">
+          <ContentManagerDashboard />
+        </ProtectedRoute>
+      } />
+    </Routes>
+  )
+}
+
+function S1Landing() {
   return (
     <div style={styles.page}>
 
@@ -49,7 +76,7 @@ export default function App() {
 
       <hr style={styles.divider} />
 
-      {/* ── Jobs preview (Dev #4 — this developer) ───────────── */}
+      {/* ── Jobs preview (Dev #4) ────────────────────────────── */}
       <section style={styles.section}>
         <SectionTitle>משרות אחרונות</SectionTitle>
         <JobsPreview />

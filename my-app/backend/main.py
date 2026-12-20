@@ -4,6 +4,8 @@ from dotenv import load_dotenv
 from supabase import create_client, Client
 from pydantic import BaseModel, EmailStr, field_validator
 from passlib.context import CryptContext
+from jose import jwt
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 import os
 
@@ -29,7 +31,7 @@ SUPABASE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABAS
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# Fix SSL for NetFree / corporate proxy — patch the internal httpx session
+# Fix SSL for NetFree / corporate proxy
 import httpx
 if SUPABASE_URL and isinstance(supabase.postgrest.session, httpx.Client):
     supabase.postgrest.session = httpx.Client(
@@ -41,54 +43,49 @@ if SUPABASE_URL and isinstance(supabase.postgrest.session, httpx.Client):
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
+# JWT config (task 55)
+JWT_SECRET       = os.getenv("JWT_SECRET", "change-me")
+JWT_ALGORITHM    = "HS256"
+JWT_EXPIRES_DAYS = int(os.getenv("JWT_EXPIRES_IN", "7d").replace("d", ""))
 
-# ── Health check ──────────────────────────────────────────────────────────────
+
+def create_access_token(user_id: str, role: str) -> str:
+    payload = {
+        "sub":  user_id,
+        "role": role,
+        "exp":  datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRES_DAYS),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+# Health check
 @app.get("/health")
 def health_check():
-    """
-    Checks that the server is running and can reach Supabase.
-    Returns status: ok if everything is healthy.
-    """
     try:
         supabase.table("users").select("id").limit(1).execute()
         db_status = "connected"
     except Exception as e:
         db_status = f"error: {str(e)}"
-
-    return {
-        "status": "ok",
-        "server": "JuniorTech Backend",
-        "database": db_status,
-    }
+    return {"status": "ok", "server": "JuniorTech Backend", "database": db_status}
 
 
-# ── System stats (בת 1) ───────────────────────────────────────────────────────
+# System stats (S1 landing page)
 @app.get("/api/system/stats")
 def get_system_stats():
-    """
-    Returns live system stats for display on the S1 landing page.
-    """
     try:
-        active_jobs = supabase.table("jobs") \
-            .select("id", count="exact") \
-            .eq("is_active", True) \
-            .execute()
-        total_users = supabase.table("users") \
-            .select("id", count="exact") \
-            .execute()
-        total_companies = supabase.table("companies") \
-            .select("id", count="exact") \
-            .execute()
+        active_jobs    = supabase.table("jobs").select("id", count="exact").eq("is_active", True).execute()
+        total_users    = supabase.table("users").select("id", count="exact").execute()
+        total_companies = supabase.table("companies").select("id", count="exact").execute()
         return {
-            "active_jobs":     active_jobs.count,
-            "total_users":     total_users.count,
-            "total_companies": total_companies.count,
+            "active_jobs":      active_jobs.count,
+            "total_users":      total_users.count,
+            "total_companies":  total_companies.count,
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Could not fetch stats: {str(e)}")
 
 
-# ── Login (בת 3) ──────────────────────────────────────────────────────────────
+# Login (task 55)
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
@@ -97,50 +94,42 @@ class LoginRequest(BaseModel):
 @app.post("/api/auth/login")
 def login(body: LoginRequest):
     """
-    Validates email + password against the users table in Supabase.
-    Returns user details on success, 401 on failure.
+    Validates email + password.
+    Returns a signed JWT and user role on success.
+    Returns 401 on wrong email or password (never 500).
     """
     result = (
         supabase.table("users")
-        .select("id, full_name, email, hashed_password, career_stage")
+        .select("id, full_name, email, hashed_password, role")
         .eq("email", body.email)
-        .single()
         .execute()
     )
 
-    user = result.data
+    # Email not found ? 401 not 500
+    if not result.data:
+        raise HTTPException(status_code=401, detail="אימייל או סיסמא שגויים")
 
-    if not user:
-        raise HTTPException(status_code=401, detail="אימייל או סיסמה שגויים")
+    user = result.data[0]
 
     if not pwd_context.verify(body.password, user["hashed_password"]):
-        raise HTTPException(status_code=401, detail="אימייל או סיסמה שגויים")
+        raise HTTPException(status_code=401, detail="אימייל או סיסמא שגויים")
+
+    access_token = create_access_token(user["id"], user["role"])
 
     return {
-        "message": "התחברת בהצלחה",
+        "access_token": access_token,
+        "token_type":   "bearer",
         "user": {
-            "id": user["id"],
+            "id":        user["id"],
             "full_name": user["full_name"],
-            "email": user["email"],
-            "career_stage": user["career_stage"],
+            "email":     user["email"],
+            "role":      user["role"],
         },
     }
 
 
-# ── Categories (בת 5) ─────────────────────────────────────────────────────────
-
-# Allowed category values — extend this list as the product grows.
-VALID_CATEGORIES = [
-    "frontend",
-    "backend",
-    "fullstack",
-    "mobile",
-    "devops",
-    "data",
-    "design",
-    "qa",
-    "other",
-]
+# Categories (task 5)
+VALID_CATEGORIES = ["frontend","backend","fullstack","mobile","devops","data","design","qa","other"]
 
 
 class UpdateCategoryRequest(BaseModel):
@@ -149,102 +138,39 @@ class UpdateCategoryRequest(BaseModel):
 
 @app.patch("/api/jobs/{job_id}/category")
 def update_job_category(job_id: str, body: UpdateCategoryRequest):
-    """
-    Updates the category field of an existing job.
-
-    Path param : job_id  — UUID of the job record in Supabase.
-    Body       : { "category": "<value>" }  — must be one of VALID_CATEGORIES.
-
-    Returns the full updated job record on success.
-    HTTP 400 — invalid / missing category value.
-    HTTP 404 — job_id not found in the jobs table.
-    HTTP 500 — unexpected DB / server error.
-    """
-    # ── 1. Validate category value ───────────────────────────────────────────
     category = body.category.strip().lower() if body.category else ""
     if not category or category not in VALID_CATEGORIES:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"ערך קטגוריה לא תקין: '{body.category}'. "
-                f"ערכים מותרים: {', '.join(VALID_CATEGORIES)}"
-            ),
-        )
-
-    # ── 2. Verify the job exists ─────────────────────────────────────────────
+        raise HTTPException(status_code=400, detail=f"Invalid category: '{body.category}'. Allowed: {', '.join(VALID_CATEGORIES)}")
     try:
-        existing = (
-            supabase.table("jobs")
-            .select("id")
-            .eq("id", job_id)
-            .single()
-            .execute()
-        )
+        existing = supabase.table("jobs").select("id").eq("id", job_id).single().execute()
     except Exception as e:
-        # supabase-py raises an exception when .single() finds no row
         err_msg = str(e).lower()
         if "no rows" in err_msg or "pgrst116" in err_msg or "json" in err_msg:
-            raise HTTPException(
-                status_code=404,
-                detail=f"משרה עם מזהה {job_id} לא נמצאה"
-            )
-        raise HTTPException(
-            status_code=500,
-            detail=f"שגיאה בגישה למסד הנתונים: {str(e)}"
-        )
-
+            raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+        raise HTTPException(status_code=500, detail=f"DB error: {str(e)}")
     if not existing.data:
-        raise HTTPException(
-            status_code=404,
-            detail=f"משרה עם מזהה {job_id} לא נמצאה"
-        )
-
-    # ── 3. Perform the update ────────────────────────────────────────────────
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
     try:
-        result = (
-            supabase.table("jobs")
-            .update({"category": category})
-            .eq("id", job_id)
-            .execute()
-        )
+        result = supabase.table("jobs").update({"category": category}).eq("id", job_id).execute()
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"עדכון הקטגוריה נכשל: {str(e)}"
-        )
-
+        raise HTTPException(status_code=500, detail=f"Update failed: {str(e)}")
     if not result.data:
-        raise HTTPException(
-            status_code=500,
-            detail="עדכון הקטגוריה לא הצליח — לא הוחזרו נתונים"
-        )
-
-    return {
-        "message": "הקטגוריה עודכנה בהצלחה",
-        "job": result.data[0],
-    }
+        raise HTTPException(status_code=500, detail="Update returned no data")
+    return {"message": "Category updated", "job": result.data[0]}
 
 
 @app.get("/api/jobs/categories")
 def get_valid_categories():
-    """
-    Returns the list of allowed category values.
-    The frontend uses this to populate the category selector dynamically.
-    """
     return {"categories": VALID_CATEGORIES}
 
 
-# ── Register (Task 50) ────────────────────────────────────────────────────────
-
-# bcrypt silently truncates passwords longer than 72 bytes.
-# We reject anything over that limit to avoid silent truncation creating
-# a weaker-than-expected hash.
+# Register (task 50)
 _BCRYPT_MAX_BYTES = 72
 _PASSWORD_MIN_LEN = 8
 
 
 class RegisterRequest(BaseModel):
-    email: EmailStr          # Pydantic normalises + validates format → 422 on bad format
+    email: EmailStr
     password: str
     full_name: str
 
@@ -257,9 +183,9 @@ class RegisterRequest(BaseModel):
     @classmethod
     def validate_password(cls, v: str) -> str:
         if not v or len(v) < _PASSWORD_MIN_LEN:
-            raise ValueError(f"הסיסמה חייבת להכיל לפחות {_PASSWORD_MIN_LEN} תווים")
+            raise ValueError(f"הסיסמא חייבת להכיל לפחות {_PASSWORD_MIN_LEN} תווים")
         if len(v.encode("utf-8")) > _BCRYPT_MAX_BYTES:
-            raise ValueError(f"הסיסמה ארוכה מדי (מקסימום {_BCRYPT_MAX_BYTES} בתים)")
+            raise ValueError(f"הסיסמא ארוכה מדי (max {_BCRYPT_MAX_BYTES} bytes)")
         return v
 
     @field_validator("full_name", mode="before")
@@ -273,66 +199,33 @@ class RegisterRequest(BaseModel):
 
 @app.post("/api/auth/register", status_code=201)
 def register(body: RegisterRequest):
-    """
-    Registers a new junior user.
-
-    - Validates email format (Pydantic EmailStr → 422 on bad format).
-    - Validates password length (min 8 chars, max 72 bytes for bcrypt).
-    - Returns HTTP 409 if the email already exists in users.
-    - Hashes the password with bcrypt — the plaintext is never logged or returned.
-    - Inserts the new row with role='junior' and allow_anonymous_data=True.
-    - Returns 201 with user id, email, and full_name on success.
-    """
-    # ── 1. Check for duplicate email ─────────────────────────────────────────
+    """Registers a new junior user."""
     try:
-        existing = (
-            supabase.table("users")
-            .select("id")
-            .eq("email", body.email)
-            .execute()
-        )
+        existing = supabase.table("users").select("id").eq("email", body.email).execute()
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"שגיאה בגישה למסד הנתונים: {str(e)}")
-
+        raise HTTPException(status_code=500, detail=f"DB error: {str(e)}")
     if existing.data:
         raise HTTPException(status_code=409, detail="האימייל כבר רשום במערכת")
-
-    # ── 2. Hash password (plaintext is not stored or logged) ──────────────────
     hashed_password = pwd_context.hash(body.password)
-
-    # ── 3. Insert new user ────────────────────────────────────────────────────
     try:
-        result = (
-            supabase.table("users")
-            .insert({
-                "email": body.email,
-                "full_name": body.full_name,
-                "hashed_password": hashed_password,
-                "role": "junior",
-                "allow_anonymous_data": True,
-            })
-            .execute()
-        )
+        result = supabase.table("users").insert({
+            "email": body.email,
+            "full_name": body.full_name,
+            "hashed_password": hashed_password,
+            "role": "junior",
+            "allow_anonymous_data": True,
+        }).execute()
     except HTTPException:
         raise
     except Exception as e:
-        # Catch unique-constraint violation from the DB side as well
         err_msg = str(e).lower()
         if "unique" in err_msg or "23505" in err_msg or "duplicate" in err_msg:
             raise HTTPException(status_code=409, detail="האימייל כבר רשום במערכת")
-        raise HTTPException(status_code=500, detail=f"שגיאה ביצירת המשתמש: {str(e)}")
-
+        raise HTTPException(status_code=500, detail=f"User creation failed: {str(e)}")
     if not result.data:
-        raise HTTPException(status_code=500, detail="יצירת המשתמש נכשלה — לא הוחזרו נתונים")
-
+        raise HTTPException(status_code=500, detail="User creation returned no data")
     new_user = result.data[0]
-
-    # Return only safe fields — no hashed_password in the response
     return {
         "message": "נרשמת בהצלחה",
-        "user": {
-            "id": new_user["id"],
-            "email": new_user["email"],
-            "full_name": new_user["full_name"],
-        },
+        "user": {"id": new_user["id"], "email": new_user["email"], "full_name": new_user["full_name"]},
     }

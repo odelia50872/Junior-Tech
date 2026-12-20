@@ -1,118 +1,99 @@
-import { useState } from 'react'
-import axios from 'axios'
+/**
+ * LoginForm.jsx  —  Login form component (S1)
+ *
+ * Owner : Dev #2
+ * API   : POST /api/auth/login
+ *
+ * On success:
+ *   - Saves access_token to localStorage as 'jt_token'
+ *   - Saves user object to localStorage as 'jt_user'
+ *   - Redirects by role:
+ *       junior          → /dashboard  (S3)
+ *       content_manager → /content    (S12)
+ *
+ * On failure:
+ *   - Displays a unified error message in Hebrew.
+ */
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import axios from 'axios'
+import './LoginForm.css'
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001'
 
 export default function LoginForm() {
-  const [email, setEmail] = useState('')
+  const navigate = useNavigate()
+
+  const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
-  const [status, setStatus] = useState(null) // null | 'loading' | 'success' | 'error'
-  const [message, setMessage] = useState('')
+  const [loading,  setLoading]  = useState(false)
+  const [error,    setError]    = useState('')
 
   async function handleSubmit(e) {
     e.preventDefault()
-    setStatus('loading')
-    setMessage('')
+    setLoading(true)
+    setError('')
 
     try {
       const res = await axios.post(`${API_URL}/api/auth/login`, { email, password })
-      setStatus('success')
-      setMessage(`ברוך הבא, ${res.data.user.full_name}!`)
+      const { access_token, user } = res.data
+
+      // Save token and user to localStorage
+      localStorage.setItem('jt_token', access_token)
+      localStorage.setItem('jt_user',  JSON.stringify(user))
+
+      // Route by role
+      if (user.role === 'content_manager') {
+        navigate('/content')
+      } else {
+        navigate('/dashboard')
+      }
+
     } catch (err) {
-      setStatus('error')
-      setMessage(err.response?.data?.detail || 'שגיאה בהתחברות, נסה שנית')
+      setError(err.response?.data?.detail || 'אימייל או סיסמה שגויים')
+    } finally {
+      setLoading(false)
     }
   }
 
   return (
-    <div style={styles.card}>
-      <h2 style={styles.title}>התחברות</h2>
+    <form onSubmit={handleSubmit} className="login-form">
 
-      <form onSubmit={handleSubmit} style={styles.form}>
-        <label style={styles.label}>אימייל</label>
+      <div className="form-field">
+        <label className="form-label">אימייל</label>
         <input
           type="email"
           value={email}
           onChange={e => setEmail(e.target.value)}
           required
           placeholder="your@email.com"
-          style={styles.input}
+          className="form-input"
+          autoComplete="email"
         />
+      </div>
 
-        <label style={styles.label}>סיסמה</label>
+      <div className="form-field">
+        <label className="form-label">סיסמה</label>
         <input
           type="password"
           value={password}
           onChange={e => setPassword(e.target.value)}
           required
           placeholder="הכנס סיסמה"
-          style={styles.input}
+          className="form-input"
+          autoComplete="current-password"
         />
+      </div>
 
-        <button type="submit" disabled={status === 'loading'} style={styles.button}>
-          {status === 'loading' ? 'מתחבר...' : 'התחבר'}
-        </button>
-      </form>
-
-      {message && (
-        <p style={status === 'success' ? styles.success : styles.error}>
-          {message}
-        </p>
+      {error && (
+        <p className="form-error" role="alert">{error}</p>
       )}
-    </div>
-  )
-}
 
-const styles = {
-  card: {
-    background: '#fff',
-    borderRadius: '12px',
-    padding: '2rem',
-    maxWidth: '400px',
-    margin: '2rem auto',
-    boxShadow: '0 2px 12px rgba(0,0,0,0.1)',
-    direction: 'rtl',
-  },
-  title: {
-    marginBottom: '1.5rem',
-    fontSize: '1.4rem',
-    color: '#1a1a2e',
-  },
-  form: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.75rem',
-  },
-  label: {
-    fontSize: '0.9rem',
-    color: '#444',
-    marginBottom: '0.1rem',
-  },
-  input: {
-    padding: '0.6rem 0.8rem',
-    borderRadius: '8px',
-    border: '1px solid #ccc',
-    fontSize: '1rem',
-    textAlign: 'right',
-  },
-  button: {
-    marginTop: '0.5rem',
-    padding: '0.75rem',
-    borderRadius: '8px',
-    border: 'none',
-    background: '#4f46e5',
-    color: '#fff',
-    fontSize: '1rem',
-    cursor: 'pointer',
-  },
-  success: {
-    marginTop: '1rem',
-    color: '#16a34a',
-    fontWeight: 'bold',
-  },
-  error: {
-    marginTop: '1rem',
-    color: '#dc2626',
-    fontWeight: 'bold',
-  },
+      <button type="submit" disabled={loading} className="submit-btn">
+        {loading ? 'מתחבר...' : 'התחבר'}
+      </button>
+
+    </form>
+  )
 }
