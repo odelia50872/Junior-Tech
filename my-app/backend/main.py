@@ -123,6 +123,60 @@ def login(body: LoginRequest):
     }
 
 
+# ── Register (בת 2) ──────────────────────────────────────────────────────────
+class RegisterRequest(BaseModel):
+    full_name: str
+    email: EmailStr
+    password: str
+    career_stage: str
+
+
+@app.post("/api/auth/register", status_code=201)
+def register(body: RegisterRequest):
+    """
+    Creates a new user in Supabase.
+    Returns the new user's id and full_name on success.
+    HTTP 409 — email already exists.
+    HTTP 500 — unexpected DB error.
+    """
+    # Check if email already exists
+    existing = (
+        supabase.table("users")
+        .select("id")
+        .eq("email", body.email)
+        .execute()
+    )
+    if existing.data:
+        raise HTTPException(status_code=409, detail="האימייל כבר רשום במערכת")
+
+    hashed = pwd_context.hash(body.password)
+
+    try:
+        result = (
+            supabase.table("users")
+            .insert({
+                "full_name":       body.full_name,
+                "email":           body.email,
+                "hashed_password": hashed,
+                "career_stage":    body.career_stage,
+            })
+            .execute()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"שגיאה ביצירת המשתמש: {str(e)}")
+
+    user = result.data[0]
+    return {
+        "message":  "נרשמת בהצלחה",
+        "user": {
+            "id":           user["id"],
+            "full_name":    user["full_name"],
+            "email":        user["email"],
+            "career_stage": user["career_stage"],
+        },
+    }
+
+
 # ── Categories (בת 5) ─────────────────────────────────────────────────────────
 
 # Allowed category values — extend this list as the product grows.
