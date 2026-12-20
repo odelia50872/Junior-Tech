@@ -1,109 +1,24 @@
 /**
- * App.jsx  —  Landing / Login Screen (S1)
+ * App.jsx  —  Router shell
  *
- * This file is the top-level layout shell only.
- * Each section is owned by a separate developer in its own component file:
- *
- *   StatsWidget      → Developer #1   (src/components/StatsWidget.jsx)
- *   LoginBox         → Developers #2 & #3  (src/components/LoginBox.jsx)
- *   JobsPreview      → Developer #4   (src/components/JobsPreview.jsx)
- *   FeaturedContent  → Developer #5   (src/components/FeaturedContent.jsx)
- *
- * To add a new screen or route, extend the router here — do NOT move
- * business logic into this file.
+ * Routes:
+ *   /            → S1 Landing page
+ *   /register    → S2 Registration screen
+ *   /dashboard   → S3 Dashboard (post-login/register)
  */
 
 import React from 'react'
-import StatsWidget     from './components/StatsWidget'
-import LoginBox        from './components/LoginBox'
-import JobsPreview     from './components/JobsPreview'
-import FeaturedContent from './components/FeaturedContent'
+import { Routes, Route } from 'react-router-dom'
+import LandingPage   from './pages/LandingPage'
+import RegisterPage  from './pages/RegisterPage'
+import Dashboard     from './pages/Dashboard'
 
 export default function App() {
   return (
-    <div style={styles.page}>
-
-      {/* ── Header ───────────────────────────────────────────── */}
-      <header style={styles.header}>
-        <h1 style={styles.title}>JuniorTech 🚀</h1>
-        <p style={styles.subtitle}>
-          פלטפורמת חיפוש עבודה וניהול קריירה לג'וניורים
-        </p>
-      </header>
-
-      <hr style={styles.divider} />
-
-      {/* ── Live stats (Dev #1) ───────────────────────────────── */}
-      <section style={styles.section}>
-        <SectionTitle>סטטיסטיקות מערכת</SectionTitle>
-        <StatsWidget />
-      </section>
-
-      <hr style={styles.divider} />
-
-      {/* ── Login / Register (Dev #2 & #3) ───────────────────── */}
-      <section style={styles.section}>
-        <SectionTitle>כניסה למערכת</SectionTitle>
-        <LoginBox />
-      </section>
-
-      <hr style={styles.divider} />
-
-      {/* ── Jobs preview (Dev #4 — this developer) ───────────── */}
-      <section style={styles.section}>
-        <SectionTitle>משרות אחרונות</SectionTitle>
-        <JobsPreview />
-      </section>
-
-      <hr style={styles.divider} />
-
-      {/* ── Featured content (Dev #5) ─────────────────────────── */}
-      <section style={styles.section}>
-        <SectionTitle>תוכן מומלץ</SectionTitle>
-        <FeaturedContent />
-      </section>
-
-    </div>
+    <Routes>
+      <Route path="/"          element={<LandingPage />} />
+      <Route path="/register"  element={<RegisterPage />} />
+      <Route path="/dashboard" element={<Dashboard />} />
+    </Routes>
   )
-}
-
-/** Uniform section heading, RTL-aligned. */
-function SectionTitle({ children }) {
-  return <h2 style={styles.sectionTitle}>{children}</h2>
-}
-
-const styles = {
-  page: {
-    fontFamily: 'sans-serif',
-    padding: '3rem 2rem',
-    direction: 'rtl',
-    maxWidth: '680px',
-    margin: '0 auto',
-  },
-  header: {
-    textAlign: 'center',
-    marginBottom: '1rem',
-  },
-  title: {
-    fontSize: '2.5rem',
-    marginBottom: '0.4rem',
-  },
-  subtitle: {
-    fontSize: '1.1rem',
-    color: '#555',
-  },
-  divider: {
-    margin: '2rem 0',
-    borderColor: '#e5e7eb',
-  },
-  section: {
-    marginBottom: '0.5rem',
-  },
-  sectionTitle: {
-    fontSize: '1.2rem',
-    color: '#1e3a5f',
-    marginBottom: '1rem',
-    borderRight: '4px solid #2563eb',
-    paddingRight: '0.6rem',
-  },
 }
