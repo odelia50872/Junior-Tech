@@ -282,3 +282,18 @@ def get_valid_categories():
     The frontend uses this to populate the category selector dynamically.
     """
     return {"categories": VALID_CATEGORIES}
+
+
+# ── Jobs preview (בת 4) ───────────────────────────────────────────────────────
+@app.get("/api/jobs/preview")
+def get_jobs_preview():
+    """
+    Returns the 3 most recent active jobs for display on the landing page.
+    """
+    result = supabase.table("jobs") \
+        .select("*") \
+        .eq("is_active", True) \
+        .order("created_at", desc=True) \
+        .limit(3) \
+        .execute()
+    return {"jobs": result.data}

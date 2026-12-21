@@ -121,6 +121,11 @@
   text-decoration: none;
 }
 
+.register-required {
+  color: #dc2626;
+  margin-right: 0.2rem;
+}
+
 .register-login-link:hover {
   text-decoration: underline;
 }

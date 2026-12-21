@@ -168,7 +168,7 @@ export default function RegisterForm() {
             className="register-checkbox"
           />
           <label htmlFor="data_consent" className="register-checkbox-label">
-            אני מאשר/ת שימוש אנונימי בנתונים
+            אני מאשר/ת שימוש אנונימי בנתונים <span className="register-required">*</span>
           </label>
         </div>
         {errors.data_consent && <span className="register-error">{errors.data_consent}</span>}

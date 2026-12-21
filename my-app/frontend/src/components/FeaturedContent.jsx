@@ -30,7 +30,7 @@ export default function FeaturedContent() {
         if (!res.ok) throw new Error('jobs preview fetch failed')
         return res.json()
       })
-      .then(data => setJobs(data))
+      .then(data => setJobs(data.jobs ?? data))
       .catch(() => setError(true))
   }, [])
 
