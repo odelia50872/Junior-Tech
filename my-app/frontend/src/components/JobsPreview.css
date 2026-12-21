@@ -1,0 +1,41 @@
+.jobs-preview-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.jobs-preview-card {
+  display: flex;
+  flex-direction: column;
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 1rem 1.4rem;
+  text-align: right;
+}
+
+.jobs-preview-title {
+  font-weight: bold;
+  font-size: 1rem;
+  color: #15803d;
+}
+
+.jobs-preview-company {
+  font-size: 0.9rem;
+  color: #374151;
+  margin-top: 0.2rem;
+}
+
+.jobs-preview-location {
+  font-size: 0.8rem;
+  color: #6b7280;
+  margin-top: 0.1rem;
+}
+
+.jobs-preview-loading {
+  color: #888;
+}
+
+.jobs-preview-error {
+  color: #dc2626;
+}

@@ -73,8 +73,8 @@ def health_check():
 @app.get("/api/system/stats")
 def get_system_stats():
     try:
-        active_jobs    = supabase.table("jobs").select("id", count="exact").eq("is_active", True).execute()
-        total_users    = supabase.table("users").select("id", count="exact").execute()
+        active_jobs     = supabase.table("jobs").select("id", count="exact").eq("is_active", True).execute()
+        total_users     = supabase.table("users").select("id", count="exact").execute()
         total_companies = supabase.table("companies").select("id", count="exact").execute()
         return {
             "active_jobs":      active_jobs.count,
@@ -128,43 +128,7 @@ def login(body: LoginRequest):
     }
 
 
-# Categories (task 5)
-VALID_CATEGORIES = ["frontend","backend","fullstack","mobile","devops","data","design","qa","other"]
-
-
-class UpdateCategoryRequest(BaseModel):
-    category: str
-
-
-@app.patch("/api/jobs/{job_id}/category")
-def update_job_category(job_id: str, body: UpdateCategoryRequest):
-    category = body.category.strip().lower() if body.category else ""
-    if not category or category not in VALID_CATEGORIES:
-        raise HTTPException(status_code=400, detail=f"Invalid category: '{body.category}'. Allowed: {', '.join(VALID_CATEGORIES)}")
-    try:
-        existing = supabase.table("jobs").select("id").eq("id", job_id).single().execute()
-    except Exception as e:
-        err_msg = str(e).lower()
-        if "no rows" in err_msg or "pgrst116" in err_msg or "json" in err_msg:
-            raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
-        raise HTTPException(status_code=500, detail=f"DB error: {str(e)}")
-    if not existing.data:
-        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
-    try:
-        result = supabase.table("jobs").update({"category": category}).eq("id", job_id).execute()
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Update failed: {str(e)}")
-    if not result.data:
-        raise HTTPException(status_code=500, detail="Update returned no data")
-    return {"message": "Category updated", "job": result.data[0]}
-
-
-@app.get("/api/jobs/categories")
-def get_valid_categories():
-    return {"categories": VALID_CATEGORIES}
-
-
-# Register (task 50)
+# ── Register (task 50 + career_stage) ─────────────────────────────────────────
 _BCRYPT_MAX_BYTES = 72
 _PASSWORD_MIN_LEN = 8
 
@@ -173,6 +137,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str
     full_name: str
+    career_stage: Optional[str] = None
 
     @field_validator("email", mode="before")
     @classmethod
@@ -207,14 +172,17 @@ def register(body: RegisterRequest):
     if existing.data:
         raise HTTPException(status_code=409, detail="האימייל כבר רשום במערכת")
     hashed_password = pwd_context.hash(body.password)
+    payload = {
+        "email": body.email,
+        "full_name": body.full_name,
+        "hashed_password": hashed_password,
+        "role": "junior",
+        "allow_anonymous_data": True,
+    }
+    if body.career_stage:
+        payload["career_stage"] = body.career_stage
     try:
-        result = supabase.table("users").insert({
-            "email": body.email,
-            "full_name": body.full_name,
-            "hashed_password": hashed_password,
-            "role": "junior",
-            "allow_anonymous_data": True,
-        }).execute()
+        result = supabase.table("users").insert(payload).execute()
     except HTTPException:
         raise
     except Exception as e:
@@ -227,5 +195,73 @@ def register(body: RegisterRequest):
     new_user = result.data[0]
     return {
         "message": "נרשמת בהצלחה",
-        "user": {"id": new_user["id"], "email": new_user["email"], "full_name": new_user["full_name"]},
+        "user": {
+            "id": new_user["id"],
+            "email": new_user["email"],
+            "full_name": new_user["full_name"],
+            "career_stage": new_user.get("career_stage"),
+        },
     }
+
+
+# ── Categories (בת 5) ─────────────────────────────────────────────────────────
+
+# Allowed category values — extend this list as the product grows.
+VALID_CATEGORIES = [
+    "frontend",
+    "backend",
+    "fullstack",
+    "mobile",
+    "devops",
+    "data",
+    "design",
+    "qa",
+    "other",
+]
+
+
+class UpdateCategoryRequest(BaseModel):
+    category: str
+
+
+@app.patch("/api/jobs/{job_id}/category")
+def update_job_category(job_id: str, body: UpdateCategoryRequest):
+    category = body.category.strip().lower() if body.category else ""
+    if not category or category not in VALID_CATEGORIES:
+        raise HTTPException(status_code=400, detail=f"Invalid category: '{body.category}'. Allowed: {', '.join(VALID_CATEGORIES)}")
+    try:
+        existing = supabase.table("jobs").select("id").eq("id", job_id).single().execute()
+    except Exception as e:
+        err_msg = str(e).lower()
+        if "no rows" in err_msg or "pgrst116" in err_msg or "json" in err_msg:
+            raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+        raise HTTPException(status_code=500, detail=f"DB error: {str(e)}")
+    if not existing.data:
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+    try:
+        result = supabase.table("jobs").update({"category": category}).eq("id", job_id).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Update failed: {str(e)}")
+    if not result.data:
+        raise HTTPException(status_code=500, detail="Update returned no data")
+    return {"message": "Category updated", "job": result.data[0]}
+
+
+@app.get("/api/jobs/categories")
+def get_valid_categories():
+    return {"categories": VALID_CATEGORIES}
+
+
+# ── Jobs preview (בת 4) ───────────────────────────────────────────────────────
+@app.get("/api/jobs/preview")
+def get_jobs_preview():
+    """
+    Returns the 3 most recent active jobs for display on the landing page.
+    """
+    result = supabase.table("jobs") \
+        .select("*") \
+        .eq("is_active", True) \
+        .order("created_at", desc=True) \
+        .limit(3) \
+        .execute()
+    return {"jobs": result.data}

@@ -1,5 +1,5 @@
 /**
- * App.jsx  —  Landing / Login Screen (S1)
+ * App.jsx  —  Landing / Login Screen (S1) & Router Shell
  *
  * This file is the top-level layout shell only.
  * Each section is owned by a separate developer in its own component file:
@@ -20,6 +20,7 @@ import LoginBox                from './components/LoginBox'
 import JobsPreview             from './components/JobsPreview'
 import FeaturedContent         from './components/FeaturedContent'
 import ProtectedRoute          from './components/ProtectedRoute'
+import RegisterPage            from './pages/RegisterPage'
 import JuniorDashboard         from './pages/JuniorDashboard'
 import ContentManagerDashboard from './pages/ContentManagerDashboard'
 
@@ -28,6 +29,9 @@ export default function App() {
     <Routes>
       {/* ── S1: Landing page ───────────────────────────────────── */}
       <Route path="/" element={<S1Landing />} />
+
+      {/* ── S2: Registration screen ────────────────────────────── */}
+      <Route path="/register" element={<RegisterPage />} />
 
       {/* ── S3: Junior dashboard (protected) ───────────────────── */}
       <Route path="/dashboard" element={
