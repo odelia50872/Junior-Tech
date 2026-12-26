@@ -18,6 +18,7 @@ import RegisterForm            from './components/RegisterForm'
 import ProtectedRoute          from './components/ProtectedRoute'
 import RegisterPage            from './pages/RegisterPage'
 import JuniorDashboard         from './pages/JuniorDashboard'
+import ApplicationsTracker     from './pages/ApplicationsTracker'
 import ContentManagerDashboard from './pages/ContentManagerDashboard'
 import JobsBoardPage           from './pages/JobsBoardPage'
 import ProfilePage             from './pages/ProfilePage'
@@ -35,6 +36,13 @@ export default function App() {
       <Route path="/dashboard" element={
         <ProtectedRoute role="junior">
           <JuniorDashboard />
+        </ProtectedRoute>
+      } />
+
+      {/* ── Sprint 2: Applications tracker (protected) ──────────── */}
+      <Route path="/tracker" element={
+        <ProtectedRoute role="junior">
+          <ApplicationsTracker />
         </ProtectedRoute>
       } />
 
