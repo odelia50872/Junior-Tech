@@ -67,7 +67,18 @@ export default function JuniorDashboard() {
     <div className="dashboard-page">
       <header className="dashboard-header">
         <h1 className="dashboard-title">JuniorTech 🚀</h1>
-        <button onClick={handleLogout} className="logout-btn">התנתקות</button>
+        <div className="dashboard-header__user">
+          <div className="dashboard-user-badge">
+            <span className="dashboard-user-avatar">
+              {(user.full_name || 'J').charAt(0).toUpperCase()}
+            </span>
+            <div className="dashboard-user-info">
+              <span className="dashboard-user-name">{user.full_name || 'ג\'וניור'}</span>
+              <span className="dashboard-user-email">{user.email || ''}</span>
+            </div>
+          </div>
+          <button onClick={handleLogout} className="logout-btn">התנתקות</button>
+        </div>
       </header>
 
       <hr className="dashboard-divider" />
@@ -126,10 +137,11 @@ export default function JuniorDashboard() {
       <hr className="dashboard-divider" />
 
       <div className="feature-grid">
-        <FeatureCard emoji="💼" title="לוח משרות"       desc="חפש וסנן משרות ג'וניורים" />
-        <FeatureCard emoji="📋" title="טבלת המעקב"     desc="עקוב אחר המועמדויות שלך" onClick={() => navigate('/tracker')} />
+        <FeatureCard emoji="💼" title="לוח משרות"       desc="חפש וסנן משרות ג'וניורים" onClick={() => navigate('/jobs')} />
+        <FeatureCard emoji="📋" title="טבלת המעקב"     desc="עקוב אחר המועמדויות שלך"  onClick={() => navigate('/tracker')} />
         <FeatureCard emoji="🤖" title="סיכום AI"        desc="סכם משרות חיצוניות"       />
         <FeatureCard emoji="🎤" title="סימולציית ראיון" desc="התאמן לפני הראיון"         />
+        <FeatureCard emoji="👤" title="הפרופיל שלי"     desc="פרטים אישיים והעדפות חיפוש" onClick={() => navigate('/profile')} />
       </div>
 
       <p className="wip-note">🚧 דף זה בפיתוח — פיצ'רים יתווספו בהמשך</p>

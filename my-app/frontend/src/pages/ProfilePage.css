@@ -1,0 +1,255 @@
+/* ── ProfilePage.css ─────────────────────────────────────────── */
+
+.profile-page {
+  font-family: sans-serif;
+  direction: rtl;
+  padding: 2rem;
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+/* ── Loading ───────────────────────────────────────────────── */
+.profile-loading {
+  text-align: center;
+  color: #6b7280;
+  padding: 4rem 0;
+}
+
+/* ── Header ────────────────────────────────────────────────── */
+.profile-header {
+  margin-bottom: 1rem;
+}
+
+.profile-header__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.profile-title {
+  font-size: 1.8rem;
+  color: #1e3a5f;
+  margin: 0;
+}
+
+.profile-back-btn {
+  padding: 0.4rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: #374151;
+  direction: ltr;
+}
+
+.profile-back-btn:hover {
+  background: #f3f4f6;
+}
+
+.profile-subtitle {
+  color: #6b7280;
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.profile-divider {
+  margin: 1.25rem 0 1.5rem;
+  border-color: #e5e7eb;
+}
+
+/* ── Toast / banner ────────────────────────────────────────── */
+.profile-toast {
+  border-radius: 10px;
+  padding: 0.75rem 1.1rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+  margin-bottom: 1.25rem;
+  animation: fadeIn 0.2s ease;
+}
+
+.profile-toast--success {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.profile-toast--error {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0);    }
+}
+
+/* ── Sections ──────────────────────────────────────────────── */
+.profile-section {
+  background: #f4f7ff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 1.4rem 1.6rem;
+  margin-bottom: 1.25rem;
+}
+
+.profile-section__title {
+  font-size: 1.1rem;
+  color: #1e3a5f;
+  margin: 0 0 0.25rem;
+  padding-right: 0.6rem;
+  border-right: 4px solid #2563eb;
+}
+
+.profile-section__hint {
+  font-size: 0.82rem;
+  color: #6b7280;
+  margin: 0 0 1.1rem;
+}
+
+/* ── Fields ────────────────────────────────────────────────── */
+.profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 1rem;
+}
+
+.profile-field:first-of-type {
+  margin-top: 0.75rem;
+}
+
+.profile-field__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.profile-label {
+  font-size: 0.875rem;
+  color: #374151;
+  font-weight: 600;
+}
+
+.profile-required {
+  color: #dc2626;
+}
+
+.profile-hint {
+  font-size: 0.75rem;
+  color: #9ca3af;
+}
+
+/* ── Inputs ────────────────────────────────────────────────── */
+.profile-input {
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  direction: rtl;
+  background: #ffffff;
+  color: #111827;
+  width: 100%;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease;
+}
+
+.profile-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.profile-input--error {
+  border-color: #dc2626;
+}
+
+.profile-input--error:focus {
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+}
+
+.profile-input--readonly {
+  background: #f3f4f6;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.profile-textarea {
+  resize: vertical;
+  min-height: 72px;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+/* ── Error message ─────────────────────────────────────────── */
+.profile-error {
+  font-size: 0.82rem;
+  color: #dc2626;
+  font-weight: 500;
+}
+
+/* ── Chip group (multi-select) ─────────────────────────────── */
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-top: 0.1rem;
+}
+
+.chip {
+  padding: 0.3rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.chip:hover {
+  border-color: #2563eb;
+  color: #2563eb;
+}
+
+.chip--active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.chip--active:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+/* ── Actions ───────────────────────────────────────────────── */
+.profile-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 0.5rem;
+}
+
+.profile-save-btn {
+  padding: 0.65rem 2rem;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.profile-save-btn:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.profile-save-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
