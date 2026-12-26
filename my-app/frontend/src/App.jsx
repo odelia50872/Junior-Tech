@@ -1,36 +1,34 @@
 /**
- * App.jsx  —  Landing / Login Screen (S1) & Router Shell
+ * App.jsx  —  Router Shell
  *
- * This file is the top-level layout shell only.
- * Each section is owned by a separate developer in its own component file:
+ * / (AuthPage)  — login / register tabs (replaces the old mixed S1Landing)
  *
- *   StatsWidget      → Developer #1   (src/components/StatsWidget.jsx)
- *   LoginBox         → Developers #2 & #3  (src/components/LoginBox.jsx)
- *   JobsPreview      → Developer #4   (src/components/JobsPreview.jsx)
- *   FeaturedContent  → Developer #5   (src/components/FeaturedContent.jsx)
+ * Original S1Landing sections (StatsWidget, JobsPreview, FeaturedContent)
+ * are preserved as components and can be restored or moved to other routes.
+ * We do NOT delete them — teammates own those files.
  *
  * To add a new screen or route, extend the router here — do NOT move
  * business logic into this file.
  */
 
-import React from 'react'
+import React, { useState } from 'react'
 import { Routes, Route } from 'react-router-dom'
-import StatsWidget             from './components/StatsWidget'
-import LoginBox                from './components/LoginBox'
-import JobsPreview             from './components/JobsPreview'
-import FeaturedContent         from './components/FeaturedContent'
+import LoginForm               from './components/LoginForm'
+import RegisterForm            from './components/RegisterForm'
 import ProtectedRoute          from './components/ProtectedRoute'
 import RegisterPage            from './pages/RegisterPage'
 import JuniorDashboard         from './pages/JuniorDashboard'
 import ContentManagerDashboard from './pages/ContentManagerDashboard'
+import JobsBoardPage           from './pages/JobsBoardPage'
+import ProfilePage             from './pages/ProfilePage'
 
 export default function App() {
   return (
     <Routes>
-      {/* ── S1: Landing page ───────────────────────────────────── */}
-      <Route path="/" element={<S1Landing />} />
+      {/* ── Auth entry point ───────────────────────────────────── */}
+      <Route path="/" element={<AuthPage />} />
 
-      {/* ── S2: Registration screen ────────────────────────────── */}
+      {/* ── S2: Registration (direct URL still works) ──────────── */}
       <Route path="/register" element={<RegisterPage />} />
 
       {/* ── S3: Junior dashboard (protected) ───────────────────── */}
@@ -46,95 +44,126 @@ export default function App() {
           <ContentManagerDashboard />
         </ProtectedRoute>
       } />
+
+      {/* ── US 2.1.1: Jobs board (protected) ───────────────────── */}
+      <Route path="/jobs" element={
+        <ProtectedRoute role="junior">
+          <JobsBoardPage />
+        </ProtectedRoute>
+      } />
+
+      {/* ── US 1.2.1: Profile & preferences (protected) ────────── */}
+      <Route path="/profile" element={
+        <ProtectedRoute role="junior">
+          <ProfilePage />
+        </ProtectedRoute>
+      } />
     </Routes>
   )
 }
 
-function S1Landing() {
-  return (
-    <div style={styles.page}>
+/**
+ * AuthPage — clean entry screen with Login / Register tabs.
+ * Replaces the old S1Landing for the / route.
+ */
+function AuthPage() {
+  const [tab, setTab] = useState('login')
 
-      {/* ── Header ───────────────────────────────────────────── */}
-      <header style={styles.header}>
-        <h1 style={styles.title}>JuniorTech 🚀</h1>
-        <p style={styles.subtitle}>
-          פלטפורמת חיפוש עבודה וניהול קריירה לג'וניורים
-        </p>
+  return (
+    <div style={authStyles.page}>
+      <header style={authStyles.header}>
+        <h1 style={authStyles.logo}>JuniorTech 🚀</h1>
+        <p style={authStyles.tagline}>פלטפורמת חיפוש עבודה וניהול קריירה לג'וניורים</p>
       </header>
 
-      <hr style={styles.divider} />
+      {/* ── Tab switcher ─────────────────────────────────────── */}
+      <div style={authStyles.tabs}>
+        <button
+          style={{ ...authStyles.tab, ...(tab === 'login'    ? authStyles.tabActive : {}) }}
+          onClick={() => setTab('login')}
+        >
+          כניסה
+        </button>
+        <button
+          style={{ ...authStyles.tab, ...(tab === 'register' ? authStyles.tabActive : {}) }}
+          onClick={() => setTab('register')}
+        >
+          הרשמה
+        </button>
+      </div>
 
-      {/* ── Live stats (Dev #1) ───────────────────────────────── */}
-      <section style={styles.section}>
-        <SectionTitle>סטטיסטיקות מערכת</SectionTitle>
-        <StatsWidget />
-      </section>
-
-      <hr style={styles.divider} />
-
-      {/* ── Login / Register (Dev #2 & #3) ───────────────────── */}
-      <section style={styles.section}>
-        <SectionTitle>כניסה למערכת</SectionTitle>
-        <LoginBox />
-      </section>
-
-      <hr style={styles.divider} />
-
-      {/* ── Jobs preview (Dev #4) ────────────────────────────── */}
-      <section style={styles.section}>
-        <SectionTitle>משרות אחרונות</SectionTitle>
-        <JobsPreview />
-      </section>
-
-      <hr style={styles.divider} />
-
-      {/* ── Featured content (Dev #5) ─────────────────────────── */}
-      <section style={styles.section}>
-        <SectionTitle>תוכן מומלץ</SectionTitle>
-        <FeaturedContent />
-      </section>
-
+      {/* ── Form panel ───────────────────────────────────────── */}
+      <div style={authStyles.card}>
+        {tab === 'login'
+          ? <LoginForm />
+          : <RegisterForm />
+        }
+      </div>
     </div>
   )
 }
 
-/** Uniform section heading, RTL-aligned. */
-function SectionTitle({ children }) {
-  return <h2 style={styles.sectionTitle}>{children}</h2>
-}
-
-const styles = {
+const authStyles = {
   page: {
     fontFamily: 'sans-serif',
-    padding: '3rem 2rem',
     direction: 'rtl',
-    maxWidth: '680px',
-    margin: '0 auto',
+    minHeight: '100vh',
+    background: '#f8fafc',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '2rem',
   },
   header: {
     textAlign: 'center',
-    marginBottom: '1rem',
+    marginBottom: '1.5rem',
   },
-  title: {
-    fontSize: '2.5rem',
-    marginBottom: '0.4rem',
-  },
-  subtitle: {
-    fontSize: '1.1rem',
-    color: '#555',
-  },
-  divider: {
-    margin: '2rem 0',
-    borderColor: '#e5e7eb',
-  },
-  section: {
-    marginBottom: '0.5rem',
-  },
-  sectionTitle: {
-    fontSize: '1.2rem',
+  logo: {
+    fontSize: '2.2rem',
     color: '#1e3a5f',
-    marginBottom: '1rem',
-    borderRight: '4px solid #2563eb',
-    paddingRight: '0.6rem',
+    margin: '0 0 0.3rem',
+  },
+  tagline: {
+    fontSize: '1rem',
+    color: '#6b7280',
+    margin: 0,
+  },
+  tabs: {
+    display: 'flex',
+    gap: '0',
+    marginBottom: '0',
+    background: '#e5e7eb',
+    borderRadius: '10px 10px 0 0',
+    padding: '4px',
+    width: '100%',
+    maxWidth: '420px',
+    boxSizing: 'border-box',
+  },
+  tab: {
+    flex: 1,
+    padding: '0.55rem 0',
+    border: 'none',
+    background: 'transparent',
+    borderRadius: '7px',
+    fontSize: '0.95rem',
+    fontWeight: '600',
+    color: '#6b7280',
+    cursor: 'pointer',
+    transition: 'background 0.15s ease, color 0.15s ease',
+  },
+  tabActive: {
+    background: '#ffffff',
+    color: '#1e3a5f',
+    boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
+  },
+  card: {
+    background: '#ffffff',
+    borderRadius: '0 0 12px 12px',
+    padding: '1.75rem 2rem',
+    width: '100%',
+    maxWidth: '420px',
+    boxSizing: 'border-box',
+    boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
   },
 }
