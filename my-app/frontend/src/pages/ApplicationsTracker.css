@@ -1,0 +1,169 @@
+/* ── ApplicationsTracker.css ─────────────────────────────────── */
+
+.tracker-page {
+  font-family: sans-serif;
+  padding: 2rem;
+  direction: rtl;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+/* header / divider / logout reuse JuniorDashboard class names —
+   they are global plain CSS, so keep the selectors here too. */
+
+.tracker-welcome {
+  margin-bottom: 1.5rem;
+}
+
+.tracker-subtitle {
+  color: #6b7280;
+  margin: 0.3rem 0 0;
+}
+
+/* ── Toolbar: filters + add button ───────────────────────────── */
+
+.tracker-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.tracker-filters {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.tracker-chip {
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  color: #374151;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.tracker-chip:hover {
+  background: #f3f4f6;
+}
+
+.tracker-chip-active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}
+
+.tracker-chip-active:hover {
+  background: #1d4ed8;
+}
+
+.tracker-add-btn {
+  padding: 0.5rem 1.1rem;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.tracker-add-btn:hover {
+  background: #1d4ed8;
+}
+
+/* ── State messages ──────────────────────────────────────────── */
+
+.tracker-loading,
+.tracker-empty {
+  text-align: center;
+  color: #9ca3af;
+  padding: 2rem 0;
+}
+
+.tracker-error {
+  text-align: center;
+  color: #dc2626;
+  font-weight: bold;
+  padding: 2rem 0;
+}
+
+/* ── Table ───────────────────────────────────────────────────── */
+
+.tracker-table-wrap {
+  overflow-x: auto;
+}
+
+.tracker-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+
+.tracker-table th {
+  text-align: right;
+  font-size: 0.85rem;
+  color: #1e3a5f;
+  background: #f4f7ff;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 2px solid #e5e7eb;
+}
+
+.tracker-table td {
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid #e5e7eb;
+  vertical-align: top;
+  font-size: 0.9rem;
+  color: #374151;
+}
+
+.tracker-row-saving {
+  opacity: 0.6;
+}
+
+.tracker-cell-title {
+  font-weight: bold;
+}
+
+.tracker-cell-company {
+  color: #374151;
+}
+
+.tracker-cell-date {
+  white-space: nowrap;
+  color: #6b7280;
+}
+
+/* ── Inline editors ──────────────────────────────────────────── */
+
+.tracker-status-select {
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.tracker-notes {
+  width: 100%;
+  min-width: 14rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  font-size: 0.85rem;
+  resize: vertical;
+  font-family: inherit;
+  text-align: right;
+}
+
+.tracker-notes:focus,
+.tracker-status-select:focus {
+  outline: none;
+  border-color: #2563eb;
+}

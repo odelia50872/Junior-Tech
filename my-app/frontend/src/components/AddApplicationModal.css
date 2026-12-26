@@ -1,0 +1,99 @@
+/* ── AddApplicationModal.css ─────────────────────────────────── */
+
+.add-app-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(30, 58, 95, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1000;
+}
+
+.add-app-modal {
+  background: #fff;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 480px;
+  padding: 1.5rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  direction: rtl;
+}
+
+.add-app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.add-app-title {
+  margin: 0;
+  font-size: 1.2rem;
+  color: #1e3a5f;
+}
+
+.add-app-close {
+  border: none;
+  background: transparent;
+  font-size: 1.1rem;
+  color: #6b7280;
+  cursor: pointer;
+  padding: 0.2rem 0.4rem;
+  border-radius: 6px;
+}
+
+.add-app-close:hover {
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.add-app-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.add-app-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+/* Read-only inputs when opened from a job card */
+.add-app-form .form-input[readonly] {
+  background: #f9fafb;
+  color: #6b7280;
+}
+
+.add-app-notes {
+  resize: vertical;
+  min-height: 4.5rem;
+}
+
+.add-app-actions {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: flex-start;
+  margin-top: 0.5rem;
+}
+
+.add-app-cancel-btn {
+  padding: 0.75rem 1.2rem;
+  border-radius: 8px;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  color: #374151;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.add-app-cancel-btn:hover:not(:disabled) {
+  background: #f3f4f6;
+}
+
+.add-app-cancel-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
