@@ -162,8 +162,8 @@ class JobDetails(BaseModel):
 
     description_summary: str
     """
-    2–3 sentence summary of the role, kept in the original language of the
-    posting (Hebrew stays Hebrew, English stays English).
+    2–3 sentence summary of the role, written in Hebrew regardless of the
+    original posting language.
     """
 
     requirements: list[str]
@@ -200,32 +200,48 @@ REQUIRED_FIELDS: list[str] = [
 # ---------------------------------------------------------------------------
 
 _SYSTEM_INSTRUCTION = """\
-You are a precise job-posting parser.
+You are a precise job-posting parser that outputs structured JSON in Hebrew.
 Your task is to extract structured information from raw job-posting text.
 
-Rules:
+Language rules — apply these to every field:
+- Write the following fields in NATURAL, CONCISE HEBREW, even when the \
+source posting is in English:
+    description_summary, requirements, nice_to_have, location, job_type, \
+experience_required.
+- Keep the following in their ORIGINAL LANGUAGE (do not translate):
+    title, company.
+  Also keep in their original language inside any Hebrew text: programming \
+languages, tools, libraries, frameworks, file formats, academic degrees, \
+and technical acronyms (e.g. Python, Perl, TCL, SQL, C++, .NET, React, \
+DFT, ATPG, ASIC, HW, FW, SW, B.Sc., M.Sc., API, CI/CD, AWS, GCP, Azure).
+- Do NOT invent information that is not present in the posting.
+- Use Hebrew letters and standard English/ASCII characters ONLY — never insert characters from any other script (such as Thai, Cyrillic, Arabic, or Chinese).
+- For the words "firmware", "hardware", "software" (and their abbreviations \
+FW, HW, SW): keep them in English (e.g. "FW engineer") OR use the exact \
+Hebrew word "קושחה" for firmware — never transliterate (do NOT write \
+"פירמוור", "הארדוור", "סופטוור" or any phonetic approximation).
+
+Format rules:
 - Reply with valid JSON ONLY — no markdown, no code fences, no explanation.
 - Do not add fields that are not listed below.
 - If a field value cannot be found, use null for strings or [] for lists.
-- Keep "title" and "description_summary" in the original language of the \
-posting (Hebrew stays Hebrew, English stays English).
-- All other text fields should be clean, concise plain text (no HTML, no \
-extra whitespace).\
+- All text fields must be clean, concise plain text (no HTML, no extra \
+whitespace).\
 """
 
 _FIELD_SPEC = """\
 Extract exactly these fields:
-  - title               (string) – job title
-  - company             (string) – company name
-  - location            (string) – city / country / "Remote"
-  - job_type            (string) – e.g. "Full-time", "Part-time", "Internship"
-  - experience_required (string | null) – e.g. "0-2 years", "No experience required", null if not stated
-  - description_summary (string) – 2-3 sentence summary in the posting's language
-  - requirements        (array of strings) – hard must-have skills
-  - nice_to_have        (array of strings) – preferred but not mandatory skills
-  - salary_range        (string | null)
-  - application_deadline(string | null) – ISO-8601 date if available
-  - contact_email       (string | null)\
+  - title               (string) – job title, in its original language
+  - company             (string) – company name, in its original language
+  - location            (string) – city / country / "מרחוק" — write in Hebrew
+  - job_type            (string) – e.g. "משרה מלאה", "חלקית", "סטאז'" — write in Hebrew
+  - experience_required (string | null) – e.g. "0–2 שנים", "ללא ניסיון נדרש", null if not stated — write in Hebrew
+  - description_summary (string) – 2-3 sentence summary written in Hebrew
+  - requirements        (array of strings) – hard must-have skills, each item written in Hebrew (keep tool/language names in English)
+  - nice_to_have        (array of strings) – preferred but not mandatory skills, each item written in Hebrew (keep tool/language names in English)
+  - salary_range        (string | null) – as it appears in the posting, or null
+  - application_deadline(string | null) – ISO-8601 date if available, or null
+  - contact_email       (string | null) – as it appears in the posting, or null\
 """
 
 
@@ -263,7 +279,7 @@ def build_prompt(job_text: str) -> dict:
         "generationConfig": {
             # Ask Gemini to return JSON directly — avoids markdown wrapping.
             "responseMimeType": "application/json",
-            "temperature": 0.1,   # low randomness for structured extraction
+            "temperature": 0.0,   # deterministic output for structured JSON extraction
             "maxOutputTokens": 1024,
         },
     }
@@ -450,6 +466,21 @@ def call_gemini(prompt_body: dict) -> str:
 # Full extraction pipeline
 # ---------------------------------------------------------------------------
 
+# Regex that matches any character from scripts that must never appear in the
+# LLM output: Thai, Cyrillic, Arabic, CJK Unified Ideographs.
+_FOREIGN_SCRIPT_RE = re.compile(
+    r"[\u0E00-\u0E7F"   # Thai
+    r"\u0400-\u04FF"    # Cyrillic
+    r"\u0600-\u06FF"    # Arabic
+    r"\u4E00-\u9FFF]"   # CJK Unified Ideographs
+)
+
+
+def _contains_foreign_scripts(text: str) -> bool:
+    """Return True if *text* contains a character from a disallowed script."""
+    return bool(_FOREIGN_SCRIPT_RE.search(text))
+
+
 def extract_job_details(url: str) -> JobDetails:
     """
     End-to-end pipeline: URL → structured :class:`JobDetails`.
@@ -459,6 +490,9 @@ def extract_job_details(url: str) -> JobDetails:
     1. ``fetch_and_clean(url)``  – scrape and clean the job page.
     2. ``build_prompt(text)``    – assemble the Gemini request body.
     3. ``call_gemini(body)``     – call the LLM, get raw text back.
+       If the response contains characters from a disallowed script (Thai,
+       Cyrillic, Arabic, CJK), one automatic retry is performed before
+       raising :exc:`ParseError`.
     4. ``json.loads(text)``      – parse JSON; raise :exc:`ParseError` on failure.
     5. Check required fields     – raise :exc:`ValidationError` if any are missing.
     6. ``JobDetails(**data)``    – validate types with Pydantic.
@@ -480,18 +514,26 @@ def extract_job_details(url: str) -> JobDetails:
     LLMError
         The Gemini API call failed.
     ParseError
-        The LLM response is not valid JSON.
+        The LLM response is not valid JSON, or contained foreign-script
+        characters on both the first attempt and the retry.
     ValidationError
         Required fields are missing or null in the parsed JSON.
     """
-    # Step 1 – scaises ScrapingError / InsufficientContentError).
+    # Step 1 – scrape (raises ScrapingError / InsufficientContentError).
     job_text = fetch_and_clean(url)
 
     # Step 2 – build prompt.
     prompt_body = build_prompt(job_text)
 
     # Step 3 – call LLM (raises LLMError).
+    # If the response contains characters from a disallowed script, retry once.
     raw_text = call_gemini(prompt_body)
+    if _contains_foreign_scripts(raw_text):
+        raw_text = call_gemini(prompt_body)
+        if _contains_foreign_scripts(raw_text):
+            raise ParseError(
+                raw_text + "  [foreign-script characters detected after retry]"
+            )
 
     # Step 4 – parse JSON.
     # Gemini with responseMimeType="application/json" should return clean JSON,
