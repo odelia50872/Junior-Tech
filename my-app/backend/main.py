@@ -1,12 +1,13 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from supabase import create_client, Client
-from pydantic import BaseModel, EmailStr, HttpUrl, field_validator
+from pydantic import BaseModel, EmailStr, HttpUrl, field_validator, model_validator
 from passlib.context import CryptContext
-from jose import jwt
+from jose import jwt, JWTError
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Optional, Literal
 import os
 
 from services.job_extractor import (
@@ -67,6 +68,34 @@ def create_access_token(user_id: str, role: str) -> str:
         "exp":  datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRES_DAYS),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+# ── JWT auth dependency ───────────────────────────────────────────────────────
+_bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_current_user_id(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> str:
+    """
+    Extracts and validates the Bearer JWT from the Authorization header.
+    Returns the user_id (sub claim) on success.
+    Raises 401 if the token is missing, expired, or invalid.
+    """
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    try:
+        payload = jwt.decode(
+            credentials.credentials,
+            JWT_SECRET,
+            algorithms=[JWT_ALGORITHM],
+        )
+        user_id: str = payload.get("sub")
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Invalid token: missing sub")
+        return user_id
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
 
 
 # Health check
@@ -314,3 +343,160 @@ def get_jobs_preview():
         .limit(3) \
         .execute()
     return {"jobs": result.data}
+
+
+# ── Applications (Task 61 — US 3.1.1) ────────────────────────────────────────
+
+def _escape_ilike(value: str) -> str:
+    """Escape % and _ so they are treated as literals in an ilike pattern."""
+    return value.replace("%", r"\%").replace("_", r"\_")
+
+
+class CreateApplicationRequest(BaseModel):
+    job_title:    str
+    company_id:   Optional[str] = None
+    company_name: Optional[str] = None
+    applied_at:   str
+    status:       Literal["sent", "interview", "offer", "rejected", "no_response"] = "sent"
+    notes:        Optional[str] = ""
+    job_id:       Optional[str] = None
+
+    @field_validator("job_title", mode="after")
+    @classmethod
+    def validate_job_title(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("job_title is required")
+        return v
+
+    @field_validator("company_name", mode="after")
+    @classmethod
+    def clean_company_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            v = v.strip()
+            return v if v else None
+        return None
+
+    @field_validator("company_id", mode="after")
+    @classmethod
+    def clean_company_id(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            v = v.strip()
+            return v if v else None
+        return None
+
+    @field_validator("applied_at", mode="after")
+    @classmethod
+    def validate_applied_at(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("applied_at is required")
+        try:
+            datetime.strptime(v, "%Y-%m-%d")
+        except ValueError:
+            raise ValueError("applied_at must be a valid ISO date (YYYY-MM-DD)")
+        return v
+
+    @model_validator(mode="after")
+    def require_company(self) -> "CreateApplicationRequest":
+        if not self.company_id and not self.company_name:
+            raise ValueError("Either company_id or company_name must be provided")
+        return self
+
+
+@app.post("/api/applications", status_code=201)
+def create_application(
+    body: CreateApplicationRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    """
+    Creates a new application for the authenticated user.
+    user_id is always taken from the JWT token, never from the request body.
+
+    company resolution (in order):
+      1. company_id supplied  → use as-is (FK checked by DB).
+      2. company_name supplied → ilike lookup in companies; INSERT if not found.
+
+    Returns 201 with {"application": record} where record includes company_name
+    for frontend convenience.
+    """
+    # ── Resolve company_id ───────────────────────────────────────────────────
+    resolved_company_id: str
+    resolved_company_name: Optional[str] = None
+
+    if body.company_id:
+        resolved_company_id = body.company_id
+        # company_name may still be known if caller passed both
+        resolved_company_name = body.company_name
+    else:
+        # Look up by name (case-insensitive, exact string)
+        escaped = _escape_ilike(body.company_name)
+        try:
+            lookup = (
+                supabase.table("companies")
+                .select("id, name")
+                .ilike("name", escaped)
+                .limit(1)
+                .execute()
+            )
+        except Exception as e:
+            err = str(e).lower()
+            if "22p02" in err or "invalid input syntax" in err:
+                raise HTTPException(status_code=422, detail=f"Invalid company lookup: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"DB error (companies lookup): {str(e)}")
+
+        if lookup.data:
+            resolved_company_id = lookup.data[0]["id"]
+            resolved_company_name = lookup.data[0]["name"]
+        else:
+            # Create new company
+            try:
+                new_co = (
+                    supabase.table("companies")
+                    .insert({"name": body.company_name})
+                    .execute()
+                )
+            except Exception as e:
+                err = str(e).lower()
+                if "23503" in err or "foreign" in err or "fk" in err:
+                    raise HTTPException(status_code=400, detail=f"Company FK error: {str(e)}")
+                if "22p02" in err or "invalid input syntax" in err:
+                    raise HTTPException(status_code=422, detail=f"Invalid company data: {str(e)}")
+                raise HTTPException(status_code=500, detail=f"DB error (company insert): {str(e)}")
+
+            if not new_co.data:
+                raise HTTPException(status_code=500, detail="Company creation returned no data")
+
+            resolved_company_id = new_co.data[0]["id"]
+            resolved_company_name = new_co.data[0].get("name", body.company_name)
+
+    # ── Insert application ───────────────────────────────────────────────────
+    payload = {
+        "user_id":        user_id,
+        "company_id":     resolved_company_id,
+        "job_title":      body.job_title,
+        "applied_at":     body.applied_at,
+        "status":         body.status,
+        "personal_notes": body.notes or "",
+    }
+    if body.job_id:
+        payload["job_id"] = body.job_id
+
+    try:
+        result = supabase.table("applications").insert(payload).execute()
+    except Exception as e:
+        err = str(e).lower()
+        if "23503" in err or "foreign" in err or "fk" in err:
+            raise HTTPException(status_code=400, detail=f"FK violation: {str(e)}")
+        if "22p02" in err or "invalid input syntax" in err:
+            raise HTTPException(status_code=422, detail=f"Invalid input: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"DB error: {str(e)}")
+
+    if not result.data:
+        raise HTTPException(status_code=500, detail="Application creation returned no data")
+
+    record = result.data[0]
+    if resolved_company_name:
+        record["company_name"] = resolved_company_name
+
+    return {"application": record}
