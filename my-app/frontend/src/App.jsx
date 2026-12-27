@@ -22,6 +22,7 @@ import ApplicationsTracker     from './pages/ApplicationsTracker'
 import ContentManagerDashboard from './pages/ContentManagerDashboard'
 import JobsBoardPage           from './pages/JobsBoardPage'
 import ProfilePage             from './pages/ProfilePage'
+import JobSummarizerPage       from './pages/JobSummarizerPage'
 
 export default function App() {
   return (
@@ -64,6 +65,13 @@ export default function App() {
       <Route path="/profile" element={
         <ProtectedRoute role="junior">
           <ProfilePage />
+        </ProtectedRoute>
+      } />
+
+      {/* ── US 2.2.1: AI job summarization (protected) ──────────── */}
+      <Route path="/summarize" element={
+        <ProtectedRoute role="junior">
+          <JobSummarizerPage />
         </ProtectedRoute>
       } />
     </Routes>

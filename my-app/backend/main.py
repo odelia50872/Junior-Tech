@@ -2,12 +2,23 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 from supabase import create_client, Client
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, EmailStr, HttpUrl, field_validator
 from passlib.context import CryptContext
 from jose import jwt
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 import os
+
+from services.job_extractor import (
+    extract_job_details,
+    JobDetails,
+    ExtractionError,
+    ScrapingError,
+    InsufficientContentError,
+    LLMError,
+    ParseError,
+    ValidationError,
+)
 
 load_dotenv()
 
@@ -250,6 +261,44 @@ def update_job_category(job_id: str, body: UpdateCategoryRequest):
 @app.get("/api/jobs/categories")
 def get_valid_categories():
     return {"categories": VALID_CATEGORIES}
+
+
+# ── Jobs preview (בת 4) ───────────────────────────────────────────────────────
+@app.get("/api/jobs/summarize")
+def summarize_job_get():
+    raise HTTPException(status_code=405, detail="Use POST /api/jobs/summarize with a JSON body: {\"url\": \"...\"}")
+
+
+# ── Job summarize (Task #59) ──────────────────────────────────────────────────
+
+class SummarizeRequest(BaseModel):
+    url: HttpUrl
+
+
+@app.post("/api/jobs/summarize")
+def summarize_job(body: SummarizeRequest) -> dict:
+    """
+    Accepts a job-posting URL, scrapes it, and returns structured JobDetails
+    extracted by the Gemini LLM via extract_job_details().
+    """
+    url_str = str(body.url)
+    try:
+        result: JobDetails = extract_job_details(url_str)
+        return result.model_dump()
+    except ScrapingError as e:
+        # 400 when the remote server rejected our request (4xx on their end),
+        # 502 when their server failed or a network error occurred.
+        status = 400 if (e.status_code and 400 <= e.status_code < 500) else 502
+        raise HTTPException(status_code=status, detail=str(e))
+    except InsufficientContentError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except LLMError as e:
+        status = 429 if e.status_code == 429 else 502
+        raise HTTPException(status_code=status, detail=str(e))
+    except (ParseError, ValidationError) as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except ExtractionError as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ── Jobs preview (בת 4) ───────────────────────────────────────────────────────
