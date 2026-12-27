@@ -56,16 +56,30 @@ if SUPABASE_URL and isinstance(supabase.postgrest.session, httpx.Client):
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # JWT config (task 55)
-JWT_SECRET       = os.getenv("JWT_SECRET", "change-me")
-JWT_ALGORITHM    = "HS256"
-JWT_EXPIRES_DAYS = int(os.getenv("JWT_EXPIRES_IN", "7d").replace("d", ""))
+# The secret must come from the environment only — no hard-coded fallback.
+JWT_SECRET = os.getenv("JWT_SECRET", "")
+if not JWT_SECRET:
+    raise RuntimeError("JWT_SECRET environment variable is not set")
+JWT_ALGORITHM = "HS256"
+
+
+def _parse_expires_in(value: str) -> timedelta:
+    """Parses JWT_EXPIRES_IN values like '7d', '12h' or '30m' (default: days)."""
+    value = (value or "7d").strip().lower()
+    units = {"d": "days", "h": "hours", "m": "minutes"}
+    unit = units.get(value[-1])
+    amount = int(value[:-1]) if unit else int(value)
+    return timedelta(**{unit or "days": amount})
+
+
+JWT_EXPIRES_DELTA = _parse_expires_in(os.getenv("JWT_EXPIRES_IN", "7d"))
 
 
 def create_access_token(user_id: str, role: str) -> str:
     payload = {
         "sub":  user_id,
         "role": role,
-        "exp":  datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRES_DAYS),
+        "exp":  datetime.now(timezone.utc) + JWT_EXPIRES_DELTA,
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
@@ -98,6 +112,41 @@ def get_current_user_id(
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
 
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> dict:
+    """
+    Like get_current_user_id, but returns {"id", "role"} from the signed token.
+    Raises 401 if the token is missing, expired, invalid, or lacks sub/role.
+    """
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    try:
+        payload = jwt.decode(credentials.credentials, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = payload.get("sub")
+    role = payload.get("role")
+    if not user_id or not role:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    return {"id": user_id, "role": role}
+
+
+def require_role(*allowed_roles: str):
+    """
+    Dependency factory for role-based access (RBAC), enforced on the server.
+    No/invalid/expired token → 401. Logged-in user with another role → 403.
+    """
+    def _checker(user: dict = Depends(get_current_user)) -> dict:
+        if user["role"] not in allowed_roles:
+            raise HTTPException(status_code=403, detail="אין לך הרשאה לגשת למשאב זה")
+        return user
+    return _checker
+
+
+require_content_manager = require_role("content_manager")
+
+
 # Health check
 @app.get("/health")
 def health_check():
@@ -126,9 +175,33 @@ def get_system_stats():
 
 
 # Login (task 55)
+INVALID_CREDENTIALS_MSG = "אימייל או סיסמה שגויים"
+
+# Used when the email does not exist, so the response time is similar to a
+# real bcrypt check and does not reveal whether the email is registered.
+_DUMMY_PASSWORD_HASH = pwd_context.hash("dummy-password-for-timing")
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalise_email(cls, v: str) -> str:
+        # Registration stores emails lower-cased, so login must match.
+        return v.strip().lower() if isinstance(v, str) else v
+
+
+def _invalid_credentials() -> HTTPException:
+    return HTTPException(status_code=401, detail=INVALID_CREDENTIALS_MSG)
+
+
+def _verify_password(plain: str, hashed: Optional[str]) -> bool:
+    try:
+        return pwd_context.verify(plain, hashed or _DUMMY_PASSWORD_HASH) and bool(hashed)
+    except (ValueError, TypeError):
+        return False
 
 
 @app.post("/api/auth/login")
@@ -136,7 +209,7 @@ def login(body: LoginRequest):
     """
     Validates email + password.
     Returns a signed JWT and user role on success.
-    Returns 401 on wrong email or password (never 500).
+    Unknown email and wrong password return the exact same 401 response.
     """
     result = (
         supabase.table("users")
@@ -145,14 +218,11 @@ def login(body: LoginRequest):
         .execute()
     )
 
-    # Email not found ? 401 not 500
-    if not result.data:
-        raise HTTPException(status_code=401, detail="אימייל או סיסמא שגויים")
+    user = result.data[0] if result.data else None
+    password_ok = _verify_password(body.password, user["hashed_password"] if user else None)
 
-    user = result.data[0]
-
-    if not pwd_context.verify(body.password, user["hashed_password"]):
-        raise HTTPException(status_code=401, detail="אימייל או סיסמא שגויים")
+    if not user or not password_ok or not user.get("role"):
+        raise _invalid_credentials()
 
     access_token = create_access_token(user["id"], user["role"])
 
@@ -500,3 +570,26 @@ def create_application(
         record["company_name"] = resolved_company_name
 
     return {"application": record}
+
+# ── Content management S12 / S13 (task 56 — RBAC) ────────────────────────────
+# Every S12/S13 endpoint must depend on require_content_manager, so the role is
+# checked on the server (401 without a valid token, 403 for juniors).
+# The bodies are placeholders: the real content logic belongs to the S12/S13
+# owner and should be added inside these handlers, keeping the dependency.
+
+@app.get("/api/content")
+def list_content(user: dict = Depends(require_content_manager)):
+    """S12 — list of jobs/articles/meetups to manage (content managers only)."""
+    return {"items": []}
+
+
+@app.post("/api/content")
+def create_content_item(user: dict = Depends(require_content_manager)):
+    """S13 — create a content item (content managers only). Not implemented yet."""
+    raise HTTPException(status_code=501, detail="Not implemented yet")
+
+
+@app.put("/api/content/{item_id}")
+def update_content_item(item_id: str, user: dict = Depends(require_content_manager)):
+    """S13 — edit a content item (content managers only). Not implemented yet."""
+    raise HTTPException(status_code=501, detail="Not implemented yet")

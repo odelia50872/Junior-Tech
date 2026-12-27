@@ -5,16 +5,49 @@
  * Owner: Dev #2 (auth flow routing)
  */
 
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import './ContentManagerDashboard.css'
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001'
 
 export default function ContentManagerDashboard() {
   const user = JSON.parse(localStorage.getItem('jt_user') || '{}')
+  // 'checking' | 'ok' | 'forbidden' | 'error'
+  const [access, setAccess] = useState('checking')
 
   function handleLogout() {
     localStorage.removeItem('jt_token')
     localStorage.removeItem('jt_user')
     window.location.href = '/'
+  }
+
+  // The role is verified by the server (GET /api/content), not only by
+  // ProtectedRoute, which reads localStorage and can be edited by the user.
+  useEffect(() => {
+    const token = localStorage.getItem('jt_token')
+    fetch(`${API_URL}/api/content`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(res => {
+        if (res.status === 401) return handleLogout()
+        setAccess(res.status === 403 ? 'forbidden' : res.ok ? 'ok' : 'error')
+      })
+      .catch(() => setAccess('error'))
+  }, [])
+
+  if (access === 'checking') {
+    return <div className="cm-page"><p className="wip-note">טוען...</p></div>
+  }
+
+  if (access !== 'ok') {
+    return (
+      <div className="cm-page">
+        <p className="wip-note" role="alert">
+          {access === 'forbidden'
+            ? '403 — אין לך הרשאה לגשת למסך ניהול התוכן'
+            : 'אירעה שגיאה בטעינת המסך, נסה שוב מאוחר יותר'}
+        </p>
+        <button onClick={handleLogout} className="logout-btn">חזרה לכניסה</button>
+      </div>
+    )
   }
 
   return (
