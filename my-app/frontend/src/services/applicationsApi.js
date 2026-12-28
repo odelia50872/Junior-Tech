@@ -13,14 +13,14 @@
  *     job_title:    string
  *     company_name: string
  *     applied_at:   string   — ISO date, e.g. "2026-12-20"
- *     status:       'applied' | 'interview' | 'rejected' | 'offer' | 'withdrawn'
+ *     status:       'sent' | 'interview' | 'rejected' | 'offer' | 'no_response'
  *     notes:        string   — free text, may be empty
  *     created_at:   string   — ISO datetime
  *   }
  */
 
 // ─── Feature flag ─────────────────────────────────────────────────────────────
-const USE_MOCK = true
+const USE_MOCK = false
 
 // ─── API base URL ─────────────────────────────────────────────────────────────
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001'
@@ -35,6 +35,8 @@ function authHeaders() {
 }
 
 // ─── Mock store (in-memory, resets on page reload) ───────────────────────────
+// Status values mirror the backend enum exactly: sent / interview / offer /
+// rejected / no_response.
 let _mockApplications = [
   {
     id: 'mock-1',
@@ -54,7 +56,7 @@ let _mockApplications = [
     job_title: 'React Developer',
     company_name: 'BigCorp Ltd',
     applied_at: '2026-12-10',
-    status: 'applied',
+    status: 'sent',
     notes: '',
     created_at: '2026-12-10T09:30:00Z',
   },
@@ -91,6 +93,22 @@ function generateMockId() {
   return 'mock-' + Math.random().toString(36).slice(2, 9)
 }
 
+// Backend stores notes under personal_notes; normalize every record
+// (real or mock) into the shape the components consume.
+function normalizeApplication(record) {
+  return {
+    id:           record.id,
+    user_id:      record.user_id,
+    job_id:       record.job_id ?? null,
+    job_title:    record.job_title,
+    company_name: record.company_name ?? '',
+    applied_at:   record.applied_at,
+    status:       record.status,
+    notes:        record.notes ?? record.personal_notes ?? '',
+    created_at:   record.created_at ?? null,
+  }
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
@@ -114,7 +132,9 @@ export async function getApplications({ status } = {}) {
 
   const res = await fetch(url.toString(), { headers: authHeaders() })
   if (!res.ok) throw new Error(`GET /api/applications failed: ${res.status}`)
-  return res.json() // expected: { applications: [...] }
+  const data = await res.json()
+  const list = Array.isArray(data.applications) ? data.applications : []
+  return { applications: list.map(normalizeApplication) }
 }
 
 /**
@@ -134,7 +154,7 @@ export async function addApplication(data) {
       job_title:    data.job_title,
       company_name: data.company_name,
       applied_at:   data.applied_at,
-      status:       data.status || 'applied',
+      status:       data.status || 'sent',
       notes:        data.notes || '',
       created_at:   new Date().toISOString(),
     }
@@ -151,7 +171,8 @@ export async function addApplication(data) {
     const err = await res.json().catch(() => ({}))
     throw new Error(err.detail || `POST /api/applications failed: ${res.status}`)
   }
-  return res.json() // expected: { application: {...} }
+  const payload = await res.json()
+  return { application: normalizeApplication(payload.application || payload) }
 }
 
 /**
@@ -181,17 +202,20 @@ export async function patchApplication(id, patch) {
     const err = await res.json().catch(() => ({}))
     throw new Error(err.detail || `PATCH /api/applications/${id} failed: ${res.status}`)
   }
-  return res.json() // expected: { application: {...} }
+  const data = await res.json()
+  return { application: normalizeApplication(data.application || data) }
 }
 
 // ─── Status display helpers (shared across components) ────────────────────────
 
+// Values must match the backend enum exactly:
+// Literal["sent", "interview", "offer", "rejected", "no_response"]
 export const STATUS_OPTIONS = [
-  { value: 'applied',   label: 'נשלחה',    color: '#2563eb' },
-  { value: 'interview', label: 'ראיון',    color: '#d97706' },
-  { value: 'offer',     label: 'הצעה',     color: '#16a34a' },
-  { value: 'rejected',  label: 'נדחתה',   color: '#dc2626' },
-  { value: 'withdrawn', label: 'בוטלה',   color: '#6b7280' },
+  { value: 'sent',         label: 'נשלחה',     color: '#2563eb' },
+  { value: 'interview',    label: 'ראיון',     color: '#d97706' },
+  { value: 'offer',        label: 'הצעה',      color: '#16a34a' },
+  { value: 'rejected',     label: 'נדחתה',    color: '#dc2626' },
+  { value: 'no_response', label: 'ללא מענה',  color: '#6b7280' },
 ]
 
 export function getStatusMeta(statusValue) {

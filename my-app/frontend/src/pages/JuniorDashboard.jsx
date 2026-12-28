@@ -44,7 +44,7 @@ export default function JuniorDashboard() {
   // ── Metric cards (US 3.1.3) ──────────────────────────────────
   const total = applications.length
   const open = applications.filter(a =>
-    a.status === 'applied' || a.status === 'interview'
+    a.status === 'sent' || a.status === 'interview'
   ).length
   const interviews = applications.filter(a => a.status === 'interview').length
   const offers = applications.filter(a => a.status === 'offer').length
