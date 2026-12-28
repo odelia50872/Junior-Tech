@@ -21,8 +21,6 @@ const LOCATIONS = [
 
 const SCOPES = ['משרה מלאה', 'משרת סטודנט', 'חלקית']
 
-const EXPERIENCE_LEVELS = ['ללא ניסיון', '0–1 שנים', '1–2 שנים']
-
 /**
  * @param {{
  *   filters: object,
@@ -39,8 +37,7 @@ export default function JobFilters({ filters, onChange, onReset }) {
     filters.search ||
     filters.domain ||
     filters.location ||
-    filters.scope ||
-    filters.experience_level
+    filters.scope
 
   return (
     <div className="job-filters">
@@ -87,13 +84,6 @@ export default function JobFilters({ filters, onChange, onReset }) {
           onChange={v => handleField('scope', v)}
           options={SCOPES}
           placeholder="כל ההיקפים"
-        />
-        <Select
-          label="ניסיון"
-          value={filters.experience_level}
-          onChange={v => handleField('experience_level', v)}
-          options={EXPERIENCE_LEVELS}
-          placeholder="כל הרמות"
         />
       </div>
     </div>
