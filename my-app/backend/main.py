@@ -21,6 +21,11 @@ from services.job_extractor import (
     ParseError,
     ValidationError,
 )
+from services.response_rate_job import (
+    MIN_APPLICATIONS_FOR_STATS,
+    start_response_rate_scheduler,
+    stop_response_rate_scheduler,
+)
 
 load_dotenv()
 
@@ -416,6 +421,82 @@ def get_jobs_preview():
     return {"jobs": result.data}
 
 
+# ── Company response rates (daily job) ───────────────────────────────────────
+# The numbers are computed once a day inside the database
+# (services/response_rate_job.py → run_daily_response_rate_job()).
+# companies holds only counts and a rate per company, with no user data, and
+# companies with fewer than 5 applications have NULL stats and are left out.
+
+@app.on_event("startup")
+def _start_scheduled_jobs():
+    start_response_rate_scheduler(supabase)
+
+
+@app.on_event("shutdown")
+def _stop_scheduled_jobs():
+    stop_response_rate_scheduler()
+
+
+def _company_rate_row(row: dict) -> dict:
+    rate = row.get("response_rate")
+    return {
+        "company_id":         row["id"],
+        "company_name":       row.get("name"),
+        "total_applications": row.get("total_applications"),
+        "total_interviews":   row.get("total_interviews"),
+        # Stored as a percentage (0..100), e.g. 33.33.
+        "response_rate_pct":  float(rate) if rate is not None else None,
+        "stats_updated_at":   row.get("stats_updated_at"),
+    }
+
+
+_COMPANY_RATE_COLUMNS = "id, name, total_applications, total_interviews, response_rate, stats_updated_at"
+
+
+@app.get("/api/companies/response-rates")
+def list_company_response_rates():
+    """Interview rate per company, for companies with 5+ applications only."""
+    try:
+        result = (
+            supabase.table("companies")
+            .select(_COMPANY_RATE_COLUMNS)
+            .gte("total_applications", MIN_APPLICATIONS_FOR_STATS)
+            .order("response_rate", desc=True)
+            .execute()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error: {str(e)}")
+    return {
+        "min_applications": MIN_APPLICATIONS_FOR_STATS,
+        "companies": [_company_rate_row(r) for r in (result.data or [])],
+    }
+
+
+@app.get("/api/companies/{company_id}/response-rate")
+def get_company_response_rate(company_id: str):
+    """
+    Interview rate for one company. 404 if the company is unknown or has
+    fewer than 5 applications (not enough data to show).
+    """
+    try:
+        result = (
+            supabase.table("companies")
+            .select(_COMPANY_RATE_COLUMNS)
+            .eq("id", company_id)
+            .gte("total_applications", MIN_APPLICATIONS_FOR_STATS)
+            .limit(1)
+            .execute()
+        )
+    except Exception as e:
+        err = str(e).lower()
+        if "22p02" in err or "invalid input syntax" in err:
+            raise HTTPException(status_code=422, detail="Invalid company id")
+        raise HTTPException(status_code=500, detail=f"DB error: {str(e)}")
+    if not result.data:
+        raise HTTPException(status_code=404, detail="אין מספיק נתונים להצגת שיעור היענות עבור חברה זו")
+    return {"company": _company_rate_row(result.data[0])}
+
+
 # ── Applications (Task 61 — US 3.1.1) ────────────────────────────────────────
 
 def _escape_ilike(value: str) -> str:
@@ -598,9 +679,10 @@ def update_content_item(item_id: str, user: dict = Depends(require_content_manag
 # Registered AFTER every fixed /api/jobs/<name> GET route (categories,
 # summarize, preview) so those paths are not captured by {job_id}.
 
-RESPONSE_STATS_MIN_APPLICANTS = 5
-# Statuses that count as "invited to interview" (Use Cases, process 11).
-_INTERVIEWED_STATUSES = {"interview", "offer"}
+# Stats come from the daily job (services/response_rate_job.py), which
+# stores them on the companies row. S6 never reads applications or user ids.
+RESPONSE_STATS_MIN_APPLICATIONS = MIN_APPLICATIONS_FOR_STATS
+_COMPANY_EMBED = "companies(name, total_applications, total_interviews, response_rate, stats_updated_at)"
 
 
 # Roles allowed to open S6: juniors (to apply) and content managers
@@ -634,54 +716,25 @@ def _is_uuid(value: str) -> bool:
         return False
 
 
-def compute_company_response_stats(company_id: Optional[str]) -> dict:
+def company_response_stats(company: Optional[dict]) -> dict:
     """
-    Anonymous, aggregated response stats for one company.
-
-    - Counts DISTINCT users (not rows) who applied to the company.
-    - Only users who consented (users.allow_anonymous_data = true) are counted.
-    - "interviewed" = users with at least one application in interview/offer.
-    - Returns numbers only, never user ids. Below the threshold no numbers
-      are returned at all, just enough_data = False.
+    Anonymous, aggregated response stats for one company, as stored by the
+    daily job: numbers only, never user ids. Below the threshold (or before
+    the job has run) no numbers are returned, just enough_data = False.
     """
-    empty = {"enough_data": False, "min_required": RESPONSE_STATS_MIN_APPLICANTS}
-    if not company_id:
+    empty = {"enough_data": False, "min_required": RESPONSE_STATS_MIN_APPLICATIONS}
+    total = (company or {}).get("total_applications")
+    if total is None or total < RESPONSE_STATS_MIN_APPLICATIONS:
         return empty
-
-    apps = (
-        supabase.table("applications")
-        .select("user_id, status")
-        .eq("company_id", company_id)
-        .execute()
-    ).data or []
-    if not apps:
-        return empty
-
-    user_ids = sorted({a["user_id"] for a in apps if a.get("user_id")})
-    consenting = (
-        supabase.table("users")
-        .select("id")
-        .in_("id", user_ids)
-        .eq("allow_anonymous_data", True)
-        .execute()
-    ).data or []
-    allowed = {u["id"] for u in consenting}
-
-    applicants  = {a["user_id"] for a in apps if a.get("user_id") in allowed}
-    interviewed = {
-        a["user_id"] for a in apps
-        if a.get("user_id") in allowed and a.get("status") in _INTERVIEWED_STATUSES
-    }
-
-    if len(applicants) < RESPONSE_STATS_MIN_APPLICANTS:
-        return empty
+    rate = company.get("response_rate")
     return {
-        "enough_data":  True,
-        "min_required": RESPONSE_STATS_MIN_APPLICANTS,
-        "applicants":   len(applicants),
-        "interviewed":  len(interviewed),
+        "enough_data":       True,
+        "min_required":      RESPONSE_STATS_MIN_APPLICATIONS,
+        "applications":      total,
+        "interviewed":       company.get("total_interviews") or 0,
+        "response_rate_pct": float(rate) if rate is not None else None,
+        "updated_at":        company.get("stats_updated_at"),
     }
-
 
 @app.get("/api/jobs")
 def list_jobs(user_id: str = Depends(_require_job_viewer)):
@@ -726,7 +779,7 @@ def get_job_details(job_id: str, user_id: str = Depends(_require_job_viewer)):
             supabase.table("jobs")
             .select(
                 "id, title, description, requirements, location, domain, scope, "
-                "apply_url, published_at, is_active, company_id, companies(name)"
+                "apply_url, published_at, is_active, company_id, " + _COMPANY_EMBED
             )
             .eq("id", job_id)
             .limit(1)
@@ -741,9 +794,4 @@ def get_job_details(job_id: str, user_id: str = Depends(_require_job_viewer)):
     company = job.pop("companies", None) or {}
     job["company_name"] = company.get("name")
 
-    try:
-        stats = compute_company_response_stats(job.get("company_id"))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"DB error (response stats): {str(e)}")
-
-    return {"job": job, "response_stats": stats}
+    return {"job": job, "response_stats": company_response_stats(company)}

@@ -81,7 +81,7 @@ class _Query:
             for r in rows:
                 co = next((c for c in self.db.tables["companies"]
                            if c["id"] == r.get("company_id")), None)
-                r["companies"] = {"name": co["name"]} if co else None
+                r["companies"] = dict(co) if co else None
         if self._order:
             col, desc = self._order
             rows.sort(key=lambda r: r.get(col) or "", reverse=desc)
@@ -93,8 +93,10 @@ class _Query:
 class FakeSupabase:
     def __init__(self):
         self.tables = {"users": [], "jobs": [], "companies": [], "applications": []}
+        self.accessed = []
 
     def table(self, name):
+        self.accessed.append(name)
         return _Query(self, name)
 
 
@@ -232,82 +234,72 @@ class TestAuthorization(JobDetailsTestBase):
 # Criteria 3 + 4 — response stats and the 5-applicant threshold
 # ---------------------------------------------------------------------------
 class TestResponseStats(JobDetailsTestBase):
+    """S6 shows the numbers the daily job stored on the companies row."""
+
+    def set_stats(self, total, interviews, rate=None, company_id=COMPANY_ID):
+        co = next(c for c in self.db.tables["companies"] if c["id"] == company_id)
+        co.update({
+            "total_applications": total,
+            "total_interviews":   interviews,
+            "response_rate":      rate,
+            "stats_updated_at":   "2026-12-28T07:00:00+00:00" if total is not None else None,
+        })
+
     def stats(self):
         res = self.get()
         self.assertEqual(res.status_code, 200, res.text)
         return res.json()["response_stats"]
 
-    def test_no_applications_not_enough_data(self):
+    def test_job_not_run_yet_not_enough_data(self):
         s = self.stats()
         self.assertFalse(s["enough_data"])
-        self.assertNotIn("applicants", s)
+        self.assertEqual(s["min_required"], 5)
+        self.assertNotIn("applications", s)
 
-    def test_exactly_4_applicants_not_enough_data(self):
-        for n in range(4):
-            self.add_applicant(n, status="interview")
+    def test_under_threshold_hides_numbers(self):
+        # The job stores NULL below 5; a stray low value must be hidden too.
+        self.set_stats(4, 4, 100.0)
         s = self.stats()
         self.assertFalse(s["enough_data"])
-        self.assertNotIn("applicants", s)   # numbers are hidden below the threshold
+        self.assertNotIn("applications", s)
         self.assertNotIn("interviewed", s)
 
-    def test_exactly_5_applicants_shows_stats(self):
-        for n in range(3):
-            self.add_applicant(n, status="sent")
-        self.add_applicant(3, status="interview")
-        self.add_applicant(4, status="rejected")
+    def test_exactly_5_shows_stats(self):
+        self.set_stats(5, 1, 20.0)
         s = self.stats()
         self.assertTrue(s["enough_data"])
-        self.assertEqual(s["applicants"], 5)
-        self.assertEqual(s["interviewed"], 1)
+        self.assertEqual((s["applications"], s["interviewed"], s["response_rate_pct"]), (5, 1, 20.0))
 
-    def test_example_12_applicants_3_interviewed(self):
-        statuses = ["interview", "offer", "interview"] + ["sent"] * 5 + ["rejected"] * 2 + ["no_response"] * 2
-        for n, st in enumerate(statuses):
-            self.add_applicant(n, status=st)
+    def test_example_12_applications_3_interviewed(self):
+        self.set_stats(12, 3, 25.0)
         s = self.stats()
-        self.assertEqual((s["applicants"], s["interviewed"]), (12, 3))
+        self.assertEqual((s["applications"], s["interviewed"]), (12, 3))
+        self.assertEqual(s["updated_at"], "2026-12-28T07:00:00+00:00")
 
-    def test_offer_counts_as_interviewed(self):
-        for n in range(5):
-            self.add_applicant(n, status="offer" if n == 0 else "sent")
-        self.assertEqual(self.stats()["interviewed"], 1)
-
-    def test_same_user_counted_once(self):
-        # 4 distinct users, one of them applied 3 times => still 4 => not enough
-        for n in range(4):
-            self.add_applicant(n)
-        self.add_applicant(0, status="interview")
-        self.add_applicant(0, status="interview")
+    def test_other_company_stats_not_used(self):
+        self.set_stats(30, 10, 33.33, company_id=OTHER_CO_ID)
         self.assertFalse(self.stats()["enough_data"])
-        # 5th distinct user => 5 applicants, user 0 counted once as interviewed
-        self.add_applicant(4)
-        s = self.stats()
-        self.assertEqual((s["applicants"], s["interviewed"]), (5, 1))
 
-    def test_users_without_consent_are_excluded(self):
-        for n in range(4):
-            self.add_applicant(n)
-        self.add_applicant(10, status="interview", consent=False)
-        s = self.stats()
-        self.assertFalse(s["enough_data"])
-        self.add_applicant(11, consent=True)
-        s = self.stats()
-        self.assertEqual((s["applicants"], s["interviewed"]), (5, 0))
-
-    def test_other_company_applications_ignored(self):
-        for n in range(4):
-            self.add_applicant(n)
-        for n in range(20, 30):
-            self.add_applicant(n, status="interview", company_id=OTHER_CO_ID)
-        self.assertFalse(self.stats()["enough_data"])
+    def test_never_reads_applications_or_other_users(self):
+        # Even with applications in the DB, S6 only reads jobs (+ embedded company)
+        # and the caller's own users row for the role check.
+        for n in range(6):
+            self.add_applicant(n, status="interview")
+        self.set_stats(6, 6, 100.0)
+        self.db.accessed.clear()
+        self.stats()
+        self.assertNotIn("applications", self.db.accessed)
+        self.assertEqual(self.db.accessed.count("users"), 1)
 
     def test_response_contains_no_user_identifiers(self):
         ids = [self.add_applicant(n, status="interview") for n in range(6)]
+        self.set_stats(6, 6, 100.0)
         body = self.get().text
         for uid in ids + [JUNIOR_ID]:
             self.assertNotIn(uid, body)
         self.assertEqual(set(self.stats().keys()),
-                         {"enough_data", "min_required", "applicants", "interviewed"})
+                         {"enough_data", "min_required", "applications", "interviewed",
+                          "response_rate_pct", "updated_at"})
 
 
 # ---------------------------------------------------------------------------

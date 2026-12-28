@@ -159,7 +159,7 @@ function ResponseStats({ stats }) {
       {stats?.enough_data ? (
         <>
           <p className="job-details__stats-main">
-            מתוך {stats.applicants} ג'וניורים שהגישו, {stats.interviewed} הוזמנו לראיון
+            מתוך {stats.applications} הגשות של ג'וניורים, {stats.interviewed} הוזמנו לראיון
           </p>
           <p className="job-details__stats-note">לפי דיווחי משתמשים</p>
         </>
