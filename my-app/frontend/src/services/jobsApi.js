@@ -2,7 +2,7 @@
  * jobsApi.js  —  Jobs API service layer (S6 — job details)
  *
  * getJobDetails(jobId) → GET /api/jobs/{jobId}
- *   returns { job: {...}, response_stats: { enough_data, min_required, applicants?, interviewed? } }
+ *   returns { job: {...}, response_stats: { enough_data, min_required, applications?, interviewed?, response_rate_pct?, updated_at? } }
  *
  * Token header pattern matches the rest of the project (applicationsApi.js).
  */
