@@ -51,7 +51,14 @@ export default function LoginForm() {
       }
 
     } catch (err) {
-      setError(err.response?.data?.detail || 'אימייל או סיסמה שגויים')
+      // One unified message for any credentials failure — never reveal
+      // whether the email or the password was wrong.
+      const status = err.response?.status
+      if (status === 401 || status === 422) {
+        setError('אימייל או סיסמה שגויים')
+      } else {
+        setError('אירעה שגיאה בהתחברות, נסה שוב מאוחר יותר')
+      }
     } finally {
       setLoading(false)
     }
