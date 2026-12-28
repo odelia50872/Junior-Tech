@@ -30,6 +30,12 @@
 --   keeps small groups from being traced back.
 --   The functions can be called only with the service-role key (backend),
 --   not with the anon/authenticated keys used by browsers.
+--
+-- SECURITY DEFINER: in this project service_role has no UPDATE right on
+-- applications/companies, so the functions run with their owner's rights
+-- (postgres, when run from the SQL editor). That gives the backend exactly
+-- these two updates and nothing else on those tables. search_path is fixed
+-- so a definer function cannot be tricked into using other objects.
 -- =============================================================
 
 
@@ -50,7 +56,8 @@ CREATE OR REPLACE FUNCTION public.mark_stale_applications_no_response(
 )
 RETURNS integer
 LANGUAGE plpgsql
-SET search_path = public
+SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_updated integer;
@@ -79,7 +86,8 @@ CREATE OR REPLACE FUNCTION public.refresh_company_response_stats(
 )
 RETURNS integer
 LANGUAGE plpgsql
-SET search_path = public
+SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_with_stats integer;
@@ -137,7 +145,8 @@ CREATE OR REPLACE FUNCTION public.run_daily_response_rate_job(
 )
 RETURNS jsonb
 LANGUAGE plpgsql
-SET search_path = public
+SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_marked     integer;
