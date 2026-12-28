@@ -10,17 +10,28 @@
  *   3. No other changes needed — useJobFilters receives allJobs as an arg.
  */
 
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { mockJobs }     from '../data/mockJobs'
+import { getJobs }      from '../services/jobsApi'
 import useJobFilters, { JOBS_PER_PAGE } from '../hooks/useJobFilters'
 import JobFilters       from '../components/JobFilters'
 import JobCard          from '../components/JobCard'
 import './JobsBoardPage.css'
 
 export default function JobsBoardPage() {
-  // ── Data source (swap this for an API fetch later) ────────
-  const allJobs = mockJobs
+  // ── Data source: real jobs from GET /api/jobs ─────────────
+  const [allJobs,   setAllJobs]   = useState([])
+  const [loading,   setLoading]   = useState(true)
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    let cancelled = false
+    getJobs()
+      .then(jobs => { if (!cancelled) setAllJobs(jobs) })
+      .catch(err => { if (!cancelled) setLoadError(err.message || 'טעינת המשרות נכשלה') })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [])
 
   // ── Filtering + pagination state ──────────────────────────
   const {
@@ -65,6 +76,12 @@ export default function JobsBoardPage() {
         onReset={resetFilters}
       />
 
+      {loading && <p className="jobs-board__count">טוען משרות...</p>}
+      {!loading && loadError && (
+        <p className="jobs-board__count" role="alert">{loadError}</p>
+      )}
+
+      {!loading && !loadError && (<>
       {/* ── Result count ───────────────────────────────────── */}
       <p className="jobs-board__count">
         {totalMatches === 0
@@ -92,6 +109,7 @@ export default function JobsBoardPage() {
       {totalPages > 1 && (
         <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
       )}
+      </>)}
 
     </div>
   )

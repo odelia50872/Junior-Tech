@@ -1,0 +1,170 @@
+/* ── JobDetailsPage.css (S6) ─────────────────────────────────── */
+
+.job-details {
+  font-family: sans-serif;
+  direction: rtl;
+  padding: 2rem;
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.job-details__header {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 1rem;
+}
+
+.job-details__back-btn {
+  padding: 0.4rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: #374151;
+}
+
+.job-details__back-btn:hover {
+  background: #f3f4f6;
+}
+
+.job-details__status {
+  color: #6b7280;
+  text-align: center;
+  padding: 2rem 0;
+}
+
+.job-details__status--error {
+  color: #dc2626;
+}
+
+.job-details__card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 1.75rem 2rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+}
+
+.job-details__title {
+  font-size: 1.6rem;
+  color: #1e3a5f;
+  margin: 0 0 0.3rem;
+}
+
+.job-details__company {
+  font-size: 1.05rem;
+  color: #374151;
+  margin: 0 0 1rem;
+  font-weight: 600;
+}
+
+.job-details__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  background: #f8fafc;
+  border-radius: 8px;
+}
+
+.job-details__meta dt {
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.job-details__meta dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.95rem;
+  color: #111827;
+}
+
+.job-details__section {
+  margin-bottom: 1.25rem;
+}
+
+.job-details__section h2 {
+  font-size: 1.05rem;
+  color: #1e3a5f;
+  margin: 0 0 0.4rem;
+}
+
+.job-details__text {
+  margin: 0;
+  color: #374151;
+  line-height: 1.6;
+  white-space: pre-line;
+  /* Each paragraph takes its direction from its own text, so English
+     sentences keep their final period at the end. Stays right-aligned. */
+  unicode-bidi: plaintext;
+  text-align: right;
+}
+
+.job-details__stats {
+  border: 1px solid #dbeafe;
+  background: #eff6ff;
+  border-radius: 8px;
+  padding: 0.9rem 1rem;
+}
+
+.job-details__stats-main {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1e3a5f;
+}
+
+.job-details__stats-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: #6b7280;
+}
+
+.job-details__stats-empty {
+  margin: 0;
+  color: #6b7280;
+}
+
+.job-details__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.job-details__apply-link,
+.job-details__track-btn {
+  padding: 0.6rem 1.2rem;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.job-details__apply-link {
+  background: #2563eb;
+  color: #ffffff;
+  border: 1px solid #2563eb;
+}
+
+.job-details__apply-link:hover {
+  background: #1d4ed8;
+}
+
+.job-details__track-btn {
+  background: #ffffff;
+  color: #1e3a5f;
+  border: 1px solid #1e3a5f;
+}
+
+.job-details__track-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.job-details__track-btn:disabled {
+  color: #16a34a;
+  border-color: #16a34a;
+  cursor: default;
+}

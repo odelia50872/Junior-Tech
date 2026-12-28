@@ -9,6 +9,7 @@ from jose import jwt, JWTError
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Literal
 import os
+import uuid
 
 from services.job_extractor import (
     extract_job_details,
@@ -593,3 +594,156 @@ def create_content_item(user: dict = Depends(require_content_manager)):
 def update_content_item(item_id: str, user: dict = Depends(require_content_manager)):
     """S13 — edit a content item (content managers only). Not implemented yet."""
     raise HTTPException(status_code=501, detail="Not implemented yet")
+# ── Job details + company response stats (S6 — US 2.1.x) ────────────────────
+# Registered AFTER every fixed /api/jobs/<name> GET route (categories,
+# summarize, preview) so those paths are not captured by {job_id}.
+
+RESPONSE_STATS_MIN_APPLICANTS = 5
+# Statuses that count as "invited to interview" (Use Cases, process 11).
+_INTERVIEWED_STATUSES = {"interview", "offer"}
+
+
+# Roles allowed to open S6: juniors (to apply) and content managers
+# (to see how their published jobs look to juniors).
+_JOB_VIEWER_ROLES = {"junior", "content_manager"}
+
+
+def _require_job_viewer(user_id: str = Depends(get_current_user_id)) -> str:
+    """
+    Server-side check that the caller is a logged-in junior or content manager.
+    The role is read from the users table, not trusted from the token.
+    TODO: replace with require_role(...) once PR 21 (feature/ayala-login)
+    is merged into main.
+    """
+    try:
+        res = supabase.table("users").select("role").eq("id", user_id).limit(1).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error (users lookup): {str(e)}")
+    if not res.data:
+        raise HTTPException(status_code=401, detail="User not found")
+    if res.data[0].get("role") not in _JOB_VIEWER_ROLES:
+        raise HTTPException(status_code=403, detail="Not allowed")
+    return user_id
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(str(value))
+        return True
+    except ValueError:
+        return False
+
+
+def compute_company_response_stats(company_id: Optional[str]) -> dict:
+    """
+    Anonymous, aggregated response stats for one company.
+
+    - Counts DISTINCT users (not rows) who applied to the company.
+    - Only users who consented (users.allow_anonymous_data = true) are counted.
+    - "interviewed" = users with at least one application in interview/offer.
+    - Returns numbers only, never user ids. Below the threshold no numbers
+      are returned at all, just enough_data = False.
+    """
+    empty = {"enough_data": False, "min_required": RESPONSE_STATS_MIN_APPLICANTS}
+    if not company_id:
+        return empty
+
+    apps = (
+        supabase.table("applications")
+        .select("user_id, status")
+        .eq("company_id", company_id)
+        .execute()
+    ).data or []
+    if not apps:
+        return empty
+
+    user_ids = sorted({a["user_id"] for a in apps if a.get("user_id")})
+    consenting = (
+        supabase.table("users")
+        .select("id")
+        .in_("id", user_ids)
+        .eq("allow_anonymous_data", True)
+        .execute()
+    ).data or []
+    allowed = {u["id"] for u in consenting}
+
+    applicants  = {a["user_id"] for a in apps if a.get("user_id") in allowed}
+    interviewed = {
+        a["user_id"] for a in apps
+        if a.get("user_id") in allowed and a.get("status") in _INTERVIEWED_STATUSES
+    }
+
+    if len(applicants) < RESPONSE_STATS_MIN_APPLICANTS:
+        return empty
+    return {
+        "enough_data":  True,
+        "min_required": RESPONSE_STATS_MIN_APPLICANTS,
+        "applicants":   len(applicants),
+        "interviewed":  len(interviewed),
+    }
+
+
+@app.get("/api/jobs")
+def list_jobs(user_id: str = Depends(_require_job_viewer)):
+    """
+    Jobs board (US 2.1.1) — all active jobs from the DB with the company name,
+    newest first. Filtering / pagination stay client-side (useJobFilters).
+    """
+    try:
+        res = (
+            supabase.table("jobs")
+            .select(
+                "id, title, description, location, domain, scope, "
+                "published_at, company_id, companies(name)"
+            )
+            .eq("is_active", True)
+            .order("published_at", desc=True)
+            .execute()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error (jobs list): {str(e)}")
+
+    jobs = []
+    for row in res.data or []:
+        job = dict(row)
+        company = job.pop("companies", None) or {}
+        job["company_name"] = company.get("name")
+        jobs.append(job)
+    return {"jobs": jobs}
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job_details(job_id: str, user_id: str = Depends(_require_job_viewer)):
+    """
+    S6 — full job details + the company's anonymous response stats.
+    Requires a logged-in junior or content manager (JWT + role checked
+    against the users table).
+    """
+    if not _is_uuid(job_id):
+        raise HTTPException(status_code=404, detail="המשרה לא נמצאה")
+    try:
+        res = (
+            supabase.table("jobs")
+            .select(
+                "id, title, description, requirements, location, domain, scope, "
+                "apply_url, published_at, is_active, company_id, companies(name)"
+            )
+            .eq("id", job_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error (jobs lookup): {str(e)}")
+    if not res.data:
+        raise HTTPException(status_code=404, detail="המשרה לא נמצאה")
+
+    job = dict(res.data[0])
+    company = job.pop("companies", None) or {}
+    job["company_name"] = company.get("name")
+
+    try:
+        stats = compute_company_response_stats(job.get("company_id"))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error (response stats): {str(e)}")
+
+    return {"job": job, "response_stats": stats}

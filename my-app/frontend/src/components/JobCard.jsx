@@ -6,6 +6,7 @@
  */
 
 import React from 'react'
+import { Link } from 'react-router-dom'
 import './JobCard.css'
 
 /** Maps domain names to a consistent accent colour class. */
@@ -28,7 +29,13 @@ export default function JobCard({ job }) {
   const domainClass = DOMAIN_CLASS[job.domain] || 'domain--default'
 
   return (
-    <article className="job-card" aria-label={`משרה: ${job.title} ב-${job.company}`}>
+    /* The whole card is one link to S6 (job details + apply). */
+    <Link
+      className="job-card-link"
+      to={`/jobs/${job.id}`}
+      aria-label={`לפרטי המשרה: ${job.title} ב-${job.company}`}
+    >
+    <article className="job-card">
 
       {/* ── Top row: title + domain badge ────────────────────── */}
       <div className="job-card__top">
@@ -48,14 +55,15 @@ export default function JobCard({ job }) {
 
       {/* ── Tags: scope + experience ─────────────────────────── */}
       <div className="job-card__tags">
-        <span className="job-card__tag">{job.scope}</span>
-        <span className="job-card__tag">{job.experience_level}</span>
+        {job.scope && <span className="job-card__tag">{job.scope}</span>}
+        {job.experience_level && <span className="job-card__tag">{job.experience_level}</span>}
       </div>
 
       {/* ── Posted date ─────────────────────────────────────── */}
       <p className="job-card__posted">פורסם: {formatDate(job.posted_at)}</p>
 
     </article>
+    </Link>
   )
 }
 
