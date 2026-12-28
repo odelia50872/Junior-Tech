@@ -99,3 +99,22 @@
   font-size: 0.75rem;
   color: #9ca3af;
 }
+
+/* Whole card is a link (S6) */
+.job-card-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 12px;
+}
+
+.job-card-link > .job-card {
+  height: 100%;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.job-card-link:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}

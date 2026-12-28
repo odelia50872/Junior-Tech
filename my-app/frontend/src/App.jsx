@@ -23,6 +23,7 @@ import ContentManagerDashboard from './pages/ContentManagerDashboard'
 import JobsBoardPage           from './pages/JobsBoardPage'
 import ProfilePage             from './pages/ProfilePage'
 import JobSummarizerPage       from './pages/JobSummarizerPage'
+import JobDetailsPage          from './pages/JobDetailsPage'
 
 export default function App() {
   return (
@@ -58,6 +59,13 @@ export default function App() {
       <Route path="/jobs" element={
         <ProtectedRoute role="junior">
           <JobsBoardPage />
+        </ProtectedRoute>
+      } />
+
+      {/* ── S6: Job details (protected — junior + content manager) ─ */}
+      <Route path="/jobs/:jobId" element={
+        <ProtectedRoute>
+          <JobDetailsPage />
         </ProtectedRoute>
       } />
 
