@@ -44,17 +44,17 @@ client = TestClient(app_module.app, raise_server_exceptions=False)
 # In-memory fake Supabase
 # ---------------------------------------------------------------------------
 class _Result:
-    def __init__(self, data):
+    def __init__(self, data, count=None):
         self.data = data
-        self.count = len(data)
+        self.count = len(data) if count is None else count
 
 
 class _Query:
     def __init__(self, db, table):
         self.db, self.table, self.filters, self._limit = db, table, [], None
-        self._order = None
+        self._order, self._range = [], None
 
-    def select(self, *_a, **_k):
+    def select(self, *_columns, count=None):  # same arguments as postgrest 0.16
         return self
 
     def eq(self, col, val):
@@ -71,7 +71,16 @@ class _Query:
         return self
 
     def order(self, col, desc=False):
-        self._order = (col, desc)
+        self._order.append((col, desc))
+        return self
+
+    def range(self, start, end):
+        self._range = (start, end)
+        return self
+
+    def ilike(self, col, pattern):
+        text = pattern.strip("*").lower()
+        self.filters.append(lambda r: text in (r.get(col) or "").lower())
         return self
 
     def execute(self):
@@ -82,12 +91,18 @@ class _Query:
                 co = next((c for c in self.db.tables["companies"]
                            if c["id"] == r.get("company_id")), None)
                 r["companies"] = dict(co) if co else None
-        if self._order:
-            col, desc = self._order
+        for col, desc in reversed(self._order):
             rows.sort(key=lambda r: r.get(col) or "", reverse=desc)
         if self._limit is not None:
-            rows = rows[: self._limit]
-        return _Result(rows)
+            rows, total = rows[: self._limit], len(rows)
+            return _Result(rows, total)
+        total = len(rows)
+        if self._range is not None:
+            start, end = self._range
+            if start and start >= total:  # what PostgREST answers past the end
+                raise Exception("{'code': 'PGRST103', 'message': 'Requested range not satisfiable'}")
+            rows = rows[start:end + 1]
+        return _Result(rows, total)
 
 
 class FakeSupabase:
@@ -146,6 +161,8 @@ class JobDetailsTestBase(unittest.TestCase):
         self.db.tables["jobs"] = [dict(JOB_ROW)]
         self._orig = app_module.supabase
         app_module.supabase = self.db
+        app_module._board_cache.clear()
+        app_module._viewer_cache.clear()
 
     def tearDown(self):
         app_module.supabase = self._orig
@@ -349,7 +366,104 @@ class TestJobsList(JobDetailsTestBase):
     def test_empty_db_returns_empty_list(self):
         self.db.tables["jobs"] = []
         res = self.list()
-        self.assertEqual((res.status_code, res.json()), (200, {"jobs": []}))
+        self.assertEqual((res.status_code, res.json()), (200, {
+            "jobs": [],
+            "pagination": {"page": 1, "page_size": 20, "total": 0, "total_pages": 0},
+        }))
+
+
+# ---------------------------------------------------------------------------
+# Pagination — 20 rows per page at most
+# ---------------------------------------------------------------------------
+class TestJobsPagination(JobDetailsTestBase):
+    def setUp(self):
+        super().setUp()
+        # Same published_at for all: the order must still be stable.
+        self.db.tables["jobs"] = [
+            dict(JOB_ROW, id=_uid(n), domain="qa" if n % 5 == 0 else "backend",
+                 location="חיפה" if n % 9 == 0 else "תל אביב")
+            for n in range(1, 46)
+        ]
+
+    def list(self, **params):
+        return client.get("/api/jobs", params=params, headers=_headers())
+
+    def test_pages_hold_20_and_cover_every_job_once(self):
+        pages = [self.list(page=p).json() for p in (1, 2, 3)]
+        self.assertEqual([len(p["jobs"]) for p in pages], [20, 20, 5])
+        self.assertEqual(len({j["id"] for p in pages for j in p["jobs"]}), 45)
+        self.assertEqual(pages[0]["pagination"],
+                         {"page": 1, "page_size": 20, "total": 45, "total_pages": 3})
+
+    def test_page_past_the_end_is_empty_with_the_real_total(self):
+        body = self.list(page=9).json()
+        self.assertEqual((body["jobs"], body["pagination"]["total"]), ([], 45))
+
+    def test_more_than_20_or_bad_values_are_rejected(self):
+        for params in ({"page_size": 21}, {"page": 0}, {"domain": "cooking"}, {"scope": "x"}):
+            self.assertEqual(self.list(**params).status_code, 422, params)
+
+    def test_filters_apply_before_paging(self):
+        self.assertEqual(self.list(domain="qa").json()["pagination"]["total"], 9)
+        self.assertEqual(self.list(domain="qa", location="חיפה").json()["pagination"]["total"], 1)
+
+    def test_same_page_is_served_from_the_cache(self):
+        self.list()
+        self.db.accessed.clear()
+        self.assertEqual(len(self.list().json()["jobs"]), 20)
+        self.assertEqual(self.db.accessed, [])
+        self.assertEqual(len(self.list(page=3).json()["jobs"]), 5)  # other page, other entry
+
+    def test_cache_does_not_bypass_authorization(self):
+        self.list()
+        self.db.tables["users"].append({"id": _uid(600), "role": "guest"})
+        for _ in range(2):
+            res = client.get("/api/jobs", headers=_headers(user_id=_uid(600)))
+            self.assertEqual(res.status_code, 403)
+        self.assertEqual(client.get("/api/jobs").status_code, 401)
+
+
+class TestSearchFilter(JobDetailsTestBase):
+    def test_user_text_stays_inside_the_quotes(self):
+        f = app_module._jobs_search_filter('a",is_active.eq.false,(b')
+        self.assertTrue(f.startswith('title.ilike."*a\\",is\\\\_active.eq.false,(b*",description.ilike.'), f)
+
+    def test_company_name_matches_become_ids(self):
+        self.assertIn(f"company_id.in.({COMPANY_ID})", app_module._jobs_search_filter("acme"))
+
+    def test_wildcards_typed_by_the_user_are_neutralised(self):
+        self.assertEqual(app_module._contains_pattern("50%*a_b"), "*50__a\\_b*")
+
+
+class TestApplicationsPagination(JobDetailsTestBase):
+    def setUp(self):
+        super().setUp()
+        self.db.tables["applications"] = [
+            {"id": _uid(n), "user_id": JUNIOR_ID, "job_title": f"Job {n}",
+             "applied_at": "2026-12-01", "status": "interview" if n <= 3 else "sent"}
+            for n in range(1, 26)
+        ] + [{"id": _uid(99), "user_id": MANAGER_ID, "job_title": "Not mine",
+              "applied_at": "2026-12-02", "status": "sent"}]
+
+    def list(self, **params):
+        return client.get("/api/applications", params=params, headers=_headers())
+
+    def test_paged_and_only_my_own(self):
+        pages = [self.list(page=p).json() for p in (1, 2)]
+        self.assertEqual([len(p["applications"]) for p in pages], [20, 5])
+        self.assertNotIn("Not mine", [a["job_title"] for p in pages for a in p["applications"]])
+        self.assertEqual(pages[0]["pagination"]["total"], 25)
+
+    def test_status_filter_and_limits(self):
+        self.assertEqual(self.list(status="interview").json()["pagination"]["total"], 3)
+        self.assertEqual(self.list(status="applied").status_code, 422)
+        self.assertEqual(self.list(page_size=100).status_code, 422)
+        self.assertEqual(client.get("/api/applications").status_code, 401)
+
+    def test_summary_counts_all_pages(self):
+        body = client.get("/api/applications/summary", headers=_headers()).json()
+        self.assertEqual(body["total"], 25)
+        self.assertEqual((body["by_status"]["sent"], body["by_status"]["interview"]), (22, 3))
 
 
 if __name__ == "__main__":

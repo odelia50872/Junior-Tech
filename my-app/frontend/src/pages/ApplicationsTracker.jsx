@@ -3,19 +3,21 @@
  *
  * Personal applications tracking table for the logged-in junior user.
  *
- *   - Lists all of the user's applications (GET /api/applications)
- *   - Filter by status via filter chips
+ *   - Lists the user's applications, 20 per page (GET /api/applications)
+ *   - Filter by status via filter chips; the server filters and counts
  *   - Inline editing of status (select) and notes (textarea) per row
  *     (PATCH /api/applications/{id})
  *   - "Add application" button opens AddApplicationModal (US 3.1.1)
  *
- * API used: services/applicationsApi.js (mock mode until backend merges)
+ * API used: services/applicationsApi.js
  */
 
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import AddApplicationModal from '../components/AddApplicationModal'
+import Pagination from '../components/Pagination'
 import {
   getApplications,
+  getApplicationsSummary,
   patchApplication,
   STATUS_OPTIONS,
   getStatusMeta,
@@ -24,9 +26,12 @@ import './ApplicationsTracker.css'
 
 export default function ApplicationsTracker() {
   const [applications, setApplications] = useState([])
+  const [totalPages, setTotalPages] = useState(0)
+  const [summary,   setSummary]   = useState({ total: 0, by_status: {} })
   const [loading,   setLoading]   = useState(true)
   const [error,     setError]     = useState(false)
-  const [filter,    setFilter]    = useState('all')
+  // One state object, so a new filter and page 1 are loaded in one request.
+  const [query,     setQuery]     = useState({ filter: 'all', page: 1 })
   const [showModal, setShowModal] = useState(false)
   const [savingId,  setSavingId]  = useState(null)
 
@@ -36,22 +41,42 @@ export default function ApplicationsTracker() {
     window.location.href = '/'
   }
 
+  const loadSummary = useCallback(async () => {
+    try {
+      setSummary(await getApplicationsSummary())
+    } catch {
+      // the table still works without the counts
+    }
+  }, [])
+
+  const latestLoad = useRef(0)
   const loadApplications = useCallback(async () => {
+    const thisLoad = ++latestLoad.current
+    const isLatest = () => thisLoad === latestLoad.current
     setLoading(true)
     setError(false)
     try {
-      const data = await getApplications()
+      const data = await getApplications({
+        status: query.filter === 'all' ? undefined : query.filter,
+        page: query.page,
+      })
+      if (!isLatest()) return
       setApplications(data.applications)
+      setTotalPages(data.totalPages)
     } catch {
-      setError(true)
+      if (isLatest()) setError(true)
     } finally {
-      setLoading(false)
+      if (isLatest()) setLoading(false)
     }
-  }, [])
+  }, [query])
 
   useEffect(() => {
     loadApplications()
   }, [loadApplications])
+
+  useEffect(() => {
+    loadSummary()
+  }, [loadSummary])
 
   async function handleStatusChange(app, newStatus) {
     setSavingId(app.id)
@@ -61,6 +86,8 @@ export default function ApplicationsTracker() {
       )
       setApplications(updatedList) // optimistic update
       await patchApplication(app.id, { status: newStatus })
+      loadSummary()
+      if (query.filter !== 'all') loadApplications() // the row left this filter
     } catch {
       // revert on failure
       setApplications(prev =>
@@ -84,11 +111,6 @@ export default function ApplicationsTracker() {
       setSavingId(null)
     }
   }
-
-  const visible =
-    filter === 'all'
-      ? applications
-      : applications.filter(a => a.status === filter)
 
   const filterChips = [
     { value: 'all', label: 'הכל' },
@@ -116,17 +138,17 @@ export default function ApplicationsTracker() {
           {filterChips.map(chip => {
             const count =
               chip.value === 'all'
-                ? applications.length
-                : applications.filter(a => a.status === chip.value).length
+                ? summary.total
+                : summary.by_status[chip.value] || 0
             return (
               <button
                 key={chip.value}
                 type="button"
                 className={
                   'tracker-chip' +
-                  (filter === chip.value ? ' tracker-chip-active' : '')
+                  (query.filter === chip.value ? ' tracker-chip-active' : '')
                 }
-                onClick={() => setFilter(chip.value)}
+                onClick={() => setQuery({ filter: chip.value, page: 1 })}
               >
                 {chip.label} ({count})
               </button>
@@ -149,15 +171,15 @@ export default function ApplicationsTracker() {
 
       {!error && loading && <p className="tracker-loading">טוען מועמדויות...</p>}
 
-      {!error && !loading && visible.length === 0 && (
+      {!error && !loading && applications.length === 0 && (
         <p className="tracker-empty">
-          {applications.length === 0
+          {query.filter === 'all'
             ? 'עדיין אין מועמדויות — הוסיפי את הראשונה! 🎯'
             : 'אין מועמדויות בסטטוס זה'}
         </p>
       )}
 
-      {!error && !loading && visible.length > 0 && (
+      {!error && !loading && applications.length > 0 && (
         <div className="tracker-table-wrap">
           <table className="tracker-table">
             <thead>
@@ -170,7 +192,7 @@ export default function ApplicationsTracker() {
               </tr>
             </thead>
             <tbody>
-              {visible.map(app => {
+              {applications.map(app => {
                 const meta = getStatusMeta(app.status)
                 return (
                   <tr key={app.id} className={savingId === app.id ? 'tracker-row-saving' : ''}>
@@ -209,12 +231,21 @@ export default function ApplicationsTracker() {
         </div>
       )}
 
+      {!error && !loading && (
+        <Pagination
+          page={query.page}
+          totalPages={totalPages}
+          onPageChange={page => setQuery(q => ({ ...q, page }))}
+        />
+      )}
+
       {showModal && (
         <AddApplicationModal
           onClose={() => setShowModal(false)}
           onAdded={() => {
             setShowModal(false)
-            loadApplications()
+            setQuery({ filter: 'all', page: 1 }) // reloads the list
+            loadSummary()
           }}
         />
       )}

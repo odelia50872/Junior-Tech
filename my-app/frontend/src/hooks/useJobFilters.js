@@ -1,18 +1,15 @@
 /**
- * useJobFilters.js  —  Filtering, search, and pagination logic for US 2.1.1
+ * useJobFilters.js  —  Search, filters and paging for the jobs board (US 2.1.1)
  *
- * Encapsulates all client-side filtering so the data source can be swapped:
- *
- *   NOW  → pass `mockJobs` as `allJobs`
- *   LATER → fetch from GET /api/jobs?search=&domain=&location=&scope=
- *            &experience_level=&page= and pass the response array instead.
- *
- * Returns the filtered slice for the current page plus pagination metadata.
+ * All of the work happens in the database: every change asks
+ * GET /api/jobs for a single page (20 jobs at most).
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { getJobs } from '../services/jobsApi'
 
-export const JOBS_PER_PAGE = 6
+/** Wait for a pause in typing before searching. */
+const SEARCH_DELAY_MS = 300
 
 /** Default filter state — exported so JobFilters can initialise from it. */
 export const EMPTY_FILTERS = {
@@ -20,72 +17,66 @@ export const EMPTY_FILTERS = {
   domain: '',
   location: '',
   scope: '',
-  experience_level: '',
 }
 
-/**
- * @param {object[]} allJobs  - Full job array (mock or API-fetched)
- * @returns {{
- *   filters: object,
- *   setFilters: function,
- *   resetFilters: function,
- *   page: number,
- *   setPage: function,
- *   paginatedJobs: object[],
- *   totalMatches: number,
- *   totalPages: number,
- * }}
- */
-export default function useJobFilters(allJobs) {
-  const [filters, setFilters] = useState(EMPTY_FILTERS)
-  const [page, setPage]       = useState(1)
+const EMPTY_RESULT = { jobs: [], total: 0, totalPages: 0 }
 
-  /** Wrap setFilters to also reset pagination when filters change. */
-  function updateFilters(newFilters) {
-    setFilters(newFilters)
-    setPage(1)
-  }
+export default function useJobFilters() {
+  // One state object, so changing a filter and going back to page 1 is one request.
+  const [query, setQuery]     = useState({ filters: EMPTY_FILTERS, page: 1, delay: 0 })
+  const [result, setResult]   = useState(EMPTY_RESULT)
+  const [loading, setLoading] = useState(true)
+  const [error, setError]     = useState('')
 
-  function resetFilters() {
-    setFilters(EMPTY_FILTERS)
-    setPage(1)
-  }
-
-  const filteredJobs = useMemo(() => {
-    const q = filters.search.trim().toLowerCase()
-
-    return allJobs.filter(job => {
-      if (q) {
-        const haystack = `${job.title} ${job.company} ${job.description}`.toLowerCase()
-        if (!haystack.includes(q)) return false
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    const timer = setTimeout(async () => {
+      try {
+        const data = await getJobs({
+          ...query.filters, page: query.page, signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
+        setResult(data)
+        setError('')
+      } catch (err) {
+        if (controller.signal.aborted) return
+        setError(err.message || 'טעינת המשרות נכשלה')
       }
-      if (filters.domain           && job.domain           !== filters.domain)           return false
-      if (filters.location         && job.location         !== filters.location)         return false
-      if (filters.scope            && job.scope            !== filters.scope)            return false
-      if (filters.experience_level && job.experience_level !== filters.experience_level) return false
-      return true
-    })
-  }, [allJobs, filters])
+      setLoading(false)
+    }, query.delay)
 
-  const totalMatches = filteredJobs.length
-  const totalPages   = Math.max(1, Math.ceil(totalMatches / JOBS_PER_PAGE))
+    // A newer query replaces this one, so an old answer never overwrites it.
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query])
 
-  // Clamp page to valid range (e.g. filters narrowed total pages)
-  const safePage = Math.min(page, totalPages)
+  const setFilters = useCallback(filters => {
+    setQuery(q => ({
+      filters,
+      page: 1,
+      delay: filters.search !== q.filters.search ? SEARCH_DELAY_MS : 0,
+    }))
+  }, [])
 
-  const paginatedJobs = useMemo(() => {
-    const start = (safePage - 1) * JOBS_PER_PAGE
-    return filteredJobs.slice(start, start + JOBS_PER_PAGE)
-  }, [filteredJobs, safePage])
+  const resetFilters = useCallback(() => {
+    setQuery({ filters: EMPTY_FILTERS, page: 1, delay: 0 })
+  }, [])
+
+  const setPage = useCallback(page => {
+    setQuery(q => ({ ...q, page, delay: 0 }))
+  }, [])
 
   return {
-    filters,
-    setFilters: updateFilters,
+    filters: query.filters,
+    setFilters,
     resetFilters,
-    page: safePage,
+    page: query.page,
     setPage,
-    paginatedJobs,
-    totalMatches,
-    totalPages,
+    ...result,
+    loading,
+    error,
   }
 }

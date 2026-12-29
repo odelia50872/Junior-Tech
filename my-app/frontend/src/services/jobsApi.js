@@ -61,14 +61,33 @@ function toBoardJob(row) {
   }
 }
 
+/** Display value chosen in JobFilters → DB enum sent to the API. */
+function toEnum(labels, label) {
+  return Object.keys(labels).find(key => labels[key] === label) || ''
+}
+
 /**
- * All active jobs for the jobs board, already in board shape.
- * @returns {Promise<object[]>}
+ * One page of the jobs board (20 jobs at most). Search and filters are
+ * applied by the server; empty ones are not sent.
+ * @returns {Promise<{ jobs: object[], total: number, totalPages: number }>}
  */
-export async function getJobs() {
+export async function getJobs({
+  page = 1, search = '', domain = '', location = '', scope = '', signal,
+} = {}) {
+  const params = new URLSearchParams({ page })
+  const active = {
+    search: search.trim(),
+    domain: toEnum(DOMAIN_LABELS, domain),
+    scope:  toEnum(SCOPE_LABELS, scope),
+    location,
+  }
+  for (const [name, value] of Object.entries(active)) {
+    if (value) params.set(name, value)
+  }
+
   let res
   try {
-    res = await fetch(`${API_URL}/api/jobs`, { headers: authHeaders() })
+    res = await fetch(`${API_URL}/api/jobs?${params}`, { headers: authHeaders(), signal })
   } catch {
     throw new JobsApiError(null, 'לא ניתן להתחבר לשרת')
   }
@@ -77,7 +96,11 @@ export async function getJobs() {
     throw new JobsApiError(res.status, err.detail)
   }
   const data = await res.json()
-  return (data.jobs || []).map(toBoardJob)
+  return {
+    jobs:       data.jobs.map(toBoardJob),
+    total:      data.pagination.total,
+    totalPages: data.pagination.total_pages,
+  }
 }
 
 /**
