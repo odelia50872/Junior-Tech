@@ -29,10 +29,12 @@ export default function JuniorDashboard() {
   const [statsError, setStatsError] = useState(false)
 
   useEffect(() => {
-    // Metrics reflect ONLY the logged-in user's applications
     getApplicationsSummary()
       .then(setSummary)
-      .catch(() => setStatsError(true))
+      .catch(err => {
+        console.error('[Dashboard] getApplicationsSummary failed:', err.message)
+        setStatsError(true)
+      })
   }, [])
 
   function handleLogout() {
