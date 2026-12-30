@@ -152,7 +152,10 @@ export async function getApplicationsSummary() {
   }
 
   const res = await fetch(`${API_URL}/api/applications/summary`, { headers: authHeaders() })
-  if (!res.ok) throw new Error(`GET /api/applications/summary failed: ${res.status}`)
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.detail || `GET /api/applications/summary failed: ${res.status}`)
+  }
   return res.json()
 }
 

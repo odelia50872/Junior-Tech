@@ -839,6 +839,77 @@ def get_applications_summary(user_id: str = Depends(get_current_user_id)):
     return {"total": sum(by_status.values()), "by_status": by_status}
 
 
+# ── PATCH /api/applications/{id}  (US 3.1.2 — Task #69) ─────────────────────
+
+class PatchApplicationRequest(BaseModel):
+    status: Optional[ApplicationStatus] = None
+    notes:  Optional[str]               = None
+
+    model_config = {"extra": "forbid"}
+
+    @model_validator(mode="after")
+    def at_least_one_field(self) -> "PatchApplicationRequest":
+        if self.status is None and self.notes is None:
+            raise ValueError("לפחות שדה אחד (status או notes) חייב להיות מסופק")
+        return self
+
+
+@app.patch("/api/applications/{application_id}", status_code=200)
+def patch_application(
+    application_id: str,
+    body: PatchApplicationRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    """
+    Updates status and/or notes (personal_notes) of a single application.
+
+    Security:
+      - Only the owner (user_id from JWT == application.user_id) may update.
+      - Returns 404 whether the row is missing OR belongs to another user,
+        to avoid leaking existence of other users' applications.
+    """
+    # Verify ownership
+    try:
+        existing = (
+            supabase.table("applications")
+            .select("id, user_id")
+            .eq("id", application_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error (lookup): {str(e)}")
+
+    if not existing.data or existing.data[0]["user_id"] != user_id:
+        raise HTTPException(status_code=404, detail="המועמדות לא נמצאה")
+
+    # Build update payload
+    patch: dict = {}
+    if body.status is not None:
+        patch["status"] = body.status
+    if body.notes is not None:
+        patch["personal_notes"] = body.notes  # column name in DB
+
+    try:
+        supabase.table("applications").update(patch).eq("id", application_id).execute()
+        result = (
+            supabase.table("applications")
+            .select("id, user_id, job_id, job_title, applied_at, status, personal_notes, created_at")
+            .eq("id", application_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error (update): {str(e)}")
+
+    if not result.data:
+        raise HTTPException(status_code=500, detail="העדכון לא החזיר נתונים")
+
+    record = result.data[0]
+    record["notes"] = record.pop("personal_notes", None) or ""
+    return {"application": record}
+
+
 # ── Content management S12 / S13 (task 56 — RBAC) ────────────────────────────
 # Every S12/S13 endpoint must depend on require_content_manager, so the role is
 # checked on the server (401 without a valid token, 403 for juniors).
