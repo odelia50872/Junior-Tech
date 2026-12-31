@@ -107,6 +107,9 @@ export function formatEventDate(isoString) {
 
 export function formatArticleDate(isoString) {
   if (!isoString) return ''
-  const [y, m, d] = isoString.split('-')
+  // Handle both 'YYYY-MM-DD' and full ISO 'YYYY-MM-DDTHH:mm:ss+00:00'
+  const datePart = isoString.split('T')[0]
+  const [y, m, d] = datePart.split('-')
+  if (!y || !m || !d) return ''
   return `${d}/${m}/${y}`
 }

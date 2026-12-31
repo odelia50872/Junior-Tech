@@ -1,3 +1,10 @@
+/**
+ * ContentManagerDashboard.jsx  —  Content Management Screen (S12)
+ *
+ * Landing page for content_manager users after a successful login.
+ * Owner: Dev #2 (auth flow routing)
+ */
+
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './ContentManagerDashboard.css'

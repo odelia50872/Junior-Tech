@@ -157,6 +157,7 @@
   flex-direction: column;
   gap: 0.45rem;
   text-align: right;
+  direction: rtl;
   cursor: pointer;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
@@ -195,6 +196,7 @@
   color: #1e3a5f;
   margin: 0;
   line-height: 1.35;
+  unicode-bidi: isolate;
 }
 
 .hub-card__summary {
@@ -202,6 +204,7 @@
   color: #4b5563;
   margin: 0;
   line-height: 1.5;
+  unicode-bidi: isolate;
 }
 
 .hub-card__location {
@@ -293,6 +296,7 @@
   color: #1e3a5f;
   margin: 0;
   line-height: 1.35;
+  unicode-bidi: isolate;
 }
 
 .hub-modal__date {
@@ -306,6 +310,7 @@
   color: #374151;
   line-height: 1.65;
   white-space: pre-wrap;
+  unicode-bidi: isolate;
 }
 
 .hub-modal__link {
@@ -329,6 +334,14 @@
   color: #6b7280;
   padding: 3rem 0;
   font-size: 0.95rem;
+  direction: rtl;
+}
+
+.hub-state-msg::before {
+  content: '';
+  display: block;
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
 }
 
 .hub-error-banner {
@@ -341,6 +354,7 @@
   align-items: center;
   gap: 1rem;
   font-size: 0.9rem;
+  direction: rtl;
 }
 
 .hub-retry-btn {
@@ -351,6 +365,7 @@
   color: #b91c1c;
   font-size: 0.82rem;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 /* ── Focus visible ─────────────────────────────────────────── */

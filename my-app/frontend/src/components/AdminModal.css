@@ -66,6 +66,7 @@
   border-radius: 8px;
   color: #b91c1c;
   font-size: 0.875rem;
+  direction: rtl;
 }
 
 /* ── Body ──────────────────────────────────────────────────── */
@@ -97,6 +98,7 @@
   border-radius: 8px;
   font-size: 0.9rem;
   direction: rtl;
+  unicode-bidi: isolate;
   background: #fff;
   color: #111827;
   transition: border-color 0.15s;
