@@ -45,7 +45,7 @@ class _Http:
         self._response = response
         self._error = error
 
-    def get(self, url):
+    def get(self, url, params=None, headers=None):
         if self._error is not None:
             raise self._error
         return self._response
@@ -54,6 +54,8 @@ class _Http:
 class FailingSource:
     name = "broken"
     url = "https://broken.invalid/api"
+    params = {}
+    headers = {}
 
     def fetch(self, client):
         raise scraper.SourceUnavailable(self.name, "network error: connection refused")
@@ -62,6 +64,8 @@ class FailingSource:
 class HealthySource:
     name = "healthy"
     url = "https://healthy.invalid/api"
+    params = {}
+    headers = {}
 
     def __init__(self, jobs):
         self.jobs = jobs
@@ -73,13 +77,11 @@ class HealthySource:
 class _CompanyQuery:
     def __init__(self, existing):
         self.existing = existing
-        self.ilike_args = None
 
     def select(self, *_):
         return self
 
     def ilike(self, column, pattern):
-        self.ilike_args = (column, pattern)
         return self
 
     def limit(self, *_):
@@ -153,23 +155,70 @@ class FakeSupabase:
 
 def _job(title="Junior React Developer", company="Acme", url="https://x/1",
          description="Junior frontend role using React and TypeScript.",
-         job_types=("full-time",), tags=("react",)):
-    return scraper.ScrapedJob(
+         job_types=("full-time",), tags=("react",), **extra):
+    payload = dict(
         title=title, company=company, location="Berlin", description=description,
         apply_url=url, job_types=list(job_types), tags=list(tags),
-        published_at="2026-01-01T00:00:00+00:00",
-    )
+        published_at="2026-01-01T00:00:00+00:00")
+    payload.update(extra)
+    return scraper.ScrapedJob(**payload)
+
+
+HIREMETECH_PAYLOAD = {
+    "jobs": [{
+        "id": 148023005,
+        "title": "Junior Software Engineer",
+        "company_name": "",
+        "company": {"name": ""},
+        "location": {
+            "basic": {"city": "Tel Aviv", "country": "Israel",
+                      "display_name": "Tel Aviv, Israel"},
+            "work_model": {"is_remote": False},
+        },
+        "description": "<p>Develop software in <b>C/C++</b>.</p>",
+        "requirements": "Requirements:\n- B.Sc. in Software Engineering\n- Strong C/C++",
+        "employment_type": "full_time",
+        "tech_stack": ["C", "C++"],
+        "experience": {"min_years": 0, "max_years": 2, "level": "Junior / Entry Level"},
+        "ai_level": "junior",
+        "apply_url": None,
+        "job_url": "https://hiremetech.com/job/148023005",
+        "posted_date": "2026-10-15",
+        "first_seen_at": "2026-10-15T14:41:28.866578+00:00",
+    }]
+}
+
+HIRINGCAFE_PAYLOAD = {
+    "hits": [{
+        "id": "adhoc___amazon___10640152",
+        "objectID": "adhoc___amazon___10640152",
+        "apply_url": "/applyclick/0/cpfpcncztsgcn9wi",
+        "job_information": {"title": "Graduate Solutions Architect"},
+        "v5_processed_job_data": {
+            "core_job_title": "Solutions Architect",
+            "company_name": "Amazon",
+            "formatted_workplace_location": "Tel Aviv, Tel Aviv, Israel",
+            "commitment": ["Full Time"],
+            "workplace_type": "Onsite",
+            "seniority_level": "Entry Level",
+            "estimated_publish_date": "2026-12-31T09:56:00.482Z",
+            "company_tagline": "A technology company.",
+        },
+    }]
+}
 
 
 class TestClassification(unittest.TestCase):
     def test_domain_scope_and_experience(self):
-        row_context = dict(
-            title="Junior React Developer", tags=["react"], description="React + TypeScript")
-        self.assertEqual(scraper.classify_domain(**row_context), "frontend")
+        self.assertEqual(scraper.classify_domain(
+            title="Junior React Developer", tags=["react"],
+            description="React + TypeScript"), "frontend")
         self.assertEqual(
             scraper.classify_domain(title="Junior Python Backend Engineer"), "backend")
         self.assertEqual(
             scraper.classify_domain(title="DevOps Engineer", tags=["kubernetes"]), "devops")
+        self.assertEqual(
+            scraper.classify_domain(title="Product Designer", tags=["figma"]), "design")
         self.assertEqual(scraper.classify_domain(title="Office Manager"), "other")
 
     def test_scope(self):
@@ -183,6 +232,16 @@ class TestClassification(unittest.TestCase):
         self.assertEqual(scraper.classify_experience("Internship position"), "intern")
         self.assertEqual(scraper.classify_experience("Senior Staff Engineer"), "senior")
         self.assertEqual(scraper.classify_experience("Developer"), "other")
+
+    def test_experience_hint_from_source(self):
+        self.assertEqual(
+            scraper.classify_experience("Solutions Architect", hint="Entry Level"), "junior")
+        self.assertEqual(
+            scraper.classify_experience("Solutions Architect", hint="Mid Level"), "mid")
+        self.assertEqual(
+            scraper.classify_experience("Solutions Architect", hint="Senior Level"), "senior")
+        self.assertEqual(
+            scraper.classify_experience("Developer", hint="Entry level"), "junior")
 
     def test_technologies(self):
         techs = scraper.classify_technologies(
@@ -229,6 +288,24 @@ class TestScraperRun(unittest.TestCase):
         self.assertEqual(row["company_id"], "c-1")
         self.assertTrue(row["is_active"])
 
+    def test_source_requirements_text_is_preferred_over_tech_keywords(self):
+        sb = FakeSupabase()
+        job = _job(requirements="B.Sc. in Software Engineering; strong C/C++")
+        scraper.run_job_scraper(sb, sources=[HealthySource([job])])
+        row = sb.job_upserts[0]["rows"][0]
+        self.assertEqual(row["requirements"], "B.Sc. in Software Engineering; strong C/C++")
+        self.assertIn("react", row["technologies"])
+
+    def test_external_id_is_the_dedupe_key_when_no_apply_url(self):
+        sb = FakeSupabase()
+        jobs = [_job(url="", external_id="hc-1"),
+                _job(title="Junior Python Developer", url="", external_id="hc-1")]
+        summary = scraper.run_job_scraper(sb, sources=[HealthySource(jobs)])
+        upserted = sb.job_upserts[0]["rows"]
+        self.assertEqual(len(upserted), 1)
+        self.assertEqual(upserted[0]["source_url"], "healthy:hc-1")
+        self.assertEqual(summary["sources"]["healthy"]["skipped_duplicates"], 1)
+
     def test_company_created_when_missing(self):
         sb = FakeSupabase(existing_company=False)
         scraper.run_job_scraper(sb, sources=[HealthySource([_job()])])
@@ -255,7 +332,7 @@ class TestScraperRun(unittest.TestCase):
         self.assertEqual(sb.company_inserts, [])
 
     def test_http_source_maps_network_and_structure_errors(self):
-        source = scraper.ArbeitnowSource()
+        source = scraper.HiremetechSource()
         with self.assertRaises(scraper.SourceUnavailable):
             source.fetch(_Http(error=scraper.httpx.ConnectError("connection refused")))
         with self.assertRaises(scraper.SourceUnavailable):
@@ -263,24 +340,40 @@ class TestScraperRun(unittest.TestCase):
         with self.assertRaises(scraper.SourceUnavailable):
             source.fetch(_Http(response=_Response(status_code=403, payload={})))
         with self.assertRaises(scraper.SourceUnavailable):
-            source.fetch(_Http(response=_Response(status_code=200, payload={"data": "oops"})))
+            source.fetch(_Http(response=_Response(status_code=200, payload={"jobs": "oops"})))
 
-    def test_arbeitnow_payload_is_normalized(self):
-        source = scraper.ArbeitnowSource()
-        payload = {"data": [{
-            "title": "Junior Frontend Developer",
-            "company_name": "Acme",
-            "location": "Berlin",
-            "description": "<p>React <b>role</b></p>",
-            "url": "https://x/1",
-            "job_types": ["full-time"],
-            "tags": ["react"],
-            "created_at": 1767225600,
-        }]}
-        jobs = source.fetch(_Http(response=_Response(payload=payload)))
+    def test_hiremetech_payload_is_normalized(self):
+        source = scraper.HiremetechSource()
+        jobs = source.fetch(_Http(response=_Response(payload=HIREMETECH_PAYLOAD)))
         self.assertEqual(len(jobs), 1)
-        self.assertEqual(jobs[0].description, "React role")
-        self.assertTrue(jobs[0].published_at.startswith("2026-01-01"))
+        job = jobs[0]
+        self.assertEqual(job.title, "Junior Software Engineer")
+        self.assertEqual(job.company, scraper.HIDDEN_COMPANY_NAME)
+        self.assertEqual(job.location, "Tel Aviv, Israel")
+        self.assertEqual(job.description, "Develop software in C/C++.")
+        self.assertIn("B.Sc.", job.requirements)
+        self.assertEqual(job.apply_url, "https://hiremetech.com/job/148023005")
+        self.assertEqual(job.job_types, ["full_time"])
+        self.assertEqual(job.tags, ["C", "C++"])
+        self.assertEqual(job.experience_hint, "Junior / Entry Level")
+        self.assertEqual(job.external_id, "148023005")
+        self.assertTrue(job.published_at.startswith("2026-10-15"))
+
+    def test_hiringcafe_payload_is_normalized(self):
+        source = scraper.HiringCafeSource()
+        jobs = source.fetch(_Http(response=_Response(payload=HIRINGCAFE_PAYLOAD)))
+        self.assertEqual(len(jobs), 1)
+        job = jobs[0]
+        self.assertEqual(job.title, "Graduate Solutions Architect")
+        self.assertEqual(job.company, "Amazon")
+        self.assertEqual(job.location, "Tel Aviv, Tel Aviv, Israel")
+        self.assertEqual(job.apply_url,
+                         "https://hiringcafe.com/applyclick/0/cpfpcncztsgcn9wi")
+        self.assertEqual(job.job_types, ["Full Time"])
+        self.assertEqual(job.experience_hint, "Entry Level")
+        self.assertEqual(job.external_id, "adhoc___amazon___10640152")
+        self.assertTrue(job.description.startswith("Graduate Solutions Architect"))
+        self.assertTrue(job.published_at.startswith("2026-12-31"))
 
     def test_scheduler_disabled_with_off(self):
         self.assertIsNone(scraper.start_job_scraper_scheduler(MagicMock(), cron="off"))

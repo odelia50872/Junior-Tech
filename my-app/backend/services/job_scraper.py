@@ -7,6 +7,16 @@ technologies), resolves or creates their company row, and upserts them into
 the jobs table with source_url as the dedupe key.
 A source that is down (network error, timeout, changed response shape) is
 logged and skipped; the remaining sources are still processed.
+
+Current sources (no account and no scraper framework needed):
+  hiremetech  — GET https://hiremetech.com/api/jobs/search?title=junior
+                (the public JSON API their own SPA calls; job detail pages
+                hide the employer name for anonymous callers, so masked
+                postings get a confidential-company placeholder row).
+  hiringcafe  — GET https://hiringcafe.com/api/classic-search/initial-results
+                ?query=junior (the public endpoint that renders their first
+                results page; the apply link is their redirect route and the
+                stable object id is used as the dedupe key).
 """
 from __future__ import annotations
 
@@ -27,6 +37,10 @@ DEFAULT_TIMEOUT_SECONDS = 20.0
 DEFAULT_SOURCE_LIMIT = 100
 _MAX_DESCRIPTION_CHARS = 4000
 _UPSERT_BATCH = 50
+_BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+)
 
 DOMAINS = ("frontend", "backend", "fullstack", "mobile", "devops", "data", "qa", "design")
 SCOPES = ("full_time", "part_time", "contract", "internship")
@@ -73,6 +87,8 @@ _INTERN_PATTERNS = ("intern", "apprentice", "student", "working student")
 _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 
+HIDDEN_COMPANY_NAME = "מעסיק חסוי"
+
 
 class SourceUnavailable(Exception):
     """A single external source could not be fetched or understood."""
@@ -88,7 +104,9 @@ class ScrapedJob:
 
     def __init__(self, title: str, company: str, location: str, description: str,
                  apply_url: str, job_types: list[str] | None = None,
-                 tags: list[str] | None = None, published_at: Optional[str] = None):
+                 tags: list[str] | None = None, published_at: Optional[str] = None,
+                 requirements: str = "", experience_hint: str = "",
+                 external_id: str = ""):
         self.title = (title or "").strip()
         self.company = (company or "").strip()
         self.location = (location or "").strip() or "Remote"
@@ -97,12 +115,17 @@ class ScrapedJob:
         self.job_types = [t for t in (job_types or []) if t]
         self.tags = [t for t in (tags or []) if t]
         self.published_at = published_at
+        self.requirements = clean_text(requirements)
+        self.experience_hint = (experience_hint or "").strip()
+        self.external_id = (external_id or "").strip()
 
 
 def clean_text(text: str) -> str:
     """HTML → plain text, whitespace collapsed, length capped."""
     text = html_lib.unescape(_TAG_RE.sub(" ", text or ""))
-    return _WS_RE.sub(" ", text).strip()[:_MAX_DESCRIPTION_CHARS]
+    text = _WS_RE.sub(" ", text).strip()
+    text = re.sub(r"\s+([.,;:!?%])", r"\1", text)
+    return text[:_MAX_DESCRIPTION_CHARS]
 
 
 def _haystack(*parts: str) -> str:
@@ -127,7 +150,16 @@ def classify_scope(job_types=None, title: str = "") -> str:
     return "full_time"
 
 
-def classify_experience(title: str, description: str = "") -> str:
+def classify_experience(title: str, description: str = "", hint: str = "") -> str:
+    hint = hint.lower()
+    if "entry" in hint or "junior" in hint:
+        return "junior"
+    if "intern" in hint:
+        return "intern"
+    if "senior" in hint or "lead" in hint or "principal" in hint or "staff" in hint:
+        return "senior"
+    if "mid" in hint:
+        return "mid"
     text = _haystack(title, description[:400])
     if any(p in text for p in _SENIOR_PATTERNS):
         return "senior"
@@ -144,9 +176,9 @@ def classify_technologies(title: str, tags=None, description: str = "") -> list[
     return sorted(set(found))
 
 
-def _is_junior_friendly(title: str, description: str = "") -> bool:
-    level = classify_experience(title, description)
-    return level in ("junior", "intern")
+def _is_junior_friendly(scraped: ScrapedJob) -> bool:
+    return classify_experience(scraped.title, scraped.description,
+                               scraped.experience_hint) in ("junior", "intern")
 
 
 class _HttpSource:
@@ -154,6 +186,8 @@ class _HttpSource:
 
     name = ""
     url = ""
+    params: dict[str, str] = {}
+    headers: dict[str, str] = {}
 
     def __init__(self, url: Optional[str] = None, limit: int = DEFAULT_SOURCE_LIMIT):
         self.url = url or self.url
@@ -161,12 +195,12 @@ class _HttpSource:
 
     def fetch(self, client: httpx.Client) -> list[ScrapedJob]:
         try:
-            response = client.get(self.url)
+            response = client.get(self.url, params=self.params, headers=self.headers)
         except httpx.TimeoutException as exc:
             raise SourceUnavailable(self.name, f"timeout: {exc}") from exc
         except httpx.RequestError as exc:
             raise SourceUnavailable(self.name, f"network error: {exc}") from exc
-        if response.status_code == 403 or response.status_code == 429:
+        if response.status_code in (401, 403, 429):
             raise SourceUnavailable(self.name, f"blocked (HTTP {response.status_code})")
         if response.status_code != 200:
             raise SourceUnavailable(self.name, f"HTTP {response.status_code}")
@@ -186,57 +220,108 @@ class _HttpSource:
         raise NotImplementedError
 
 
-class ArbeitnowSource(_HttpSource):
-    """https://www.arbeitnow.com/api/job-board-api (public, no key)."""
+class HiremetechSource(_HttpSource):
+    """hiremetech.com public jobs search API (no key)."""
 
-    name = "arbeitnow"
-    url = "https://www.arbeitnow.com/api/job-board-api"
+    name = "hiremetech"
+    url = "https://hiremetech.com/api/jobs/search"
+    params = {"title": "junior", "limit": str(DEFAULT_SOURCE_LIMIT)}
+    headers = {"Accept": "application/json", "Accept-Language": "he,en;q=0.9"}
 
-    def parse(self, payload: dict) -> list[ScrapedJob]:
-        jobs = []
-        for item in payload["data"]:
-            published = None
-            created = item.get("created_at")
-            if isinstance(created, (int, float)):
-                published = datetime.fromtimestamp(
-                    created, tz=timezone.utc).isoformat()
-            jobs.append(ScrapedJob(
-                title=item.get("title") or "",
-                company=item.get("company_name") or "",
-                location=item.get("location") or "",
-                description=item.get("description") or "",
-                apply_url=item.get("url") or "",
-                job_types=item.get("job_types") or [],
-                tags=item.get("tags") or [],
-                published_at=published,
-            ))
-        return jobs
-
-
-class RemotiveSource(_HttpSource):
-    """https://remotive.com/api/remote-jobs (public, no key)."""
-
-    name = "remotive"
-    url = "https://remotive.com/api/remote-jobs?limit=100"
+    @staticmethod
+    def _location(item: dict) -> str:
+        location = item.get("location") or {}
+        basic = location.get("basic") or {}
+        text = basic.get("display_name") or basic.get("city") or location.get("city")
+        if text:
+            return str(text)
+        work_model = location.get("work_model") or {}
+        if work_model.get("is_remote"):
+            return "Remote"
+        return str(location.get("country") or "Remote")
 
     def parse(self, payload: dict) -> list[ScrapedJob]:
         jobs = []
         for item in payload["jobs"]:
-            job_type = item.get("job_type") or ""
+            company = (item.get("company_name")
+                       or (item.get("company") or {}).get("name")
+                       or HIDDEN_COMPANY_NAME)
+            employment = item.get("employment_type") or ""
+            experience = item.get("experience") or {}
+            level = ""
+            if isinstance(experience, dict):
+                level = str(experience.get("level") or "") or str(item.get("ai_level") or "")
+            elif item.get("ai_level"):
+                level = str(item["ai_level"])
             jobs.append(ScrapedJob(
                 title=item.get("title") or "",
-                company=item.get("company_name") or "",
-                location=item.get("candidate_required_location") or "Remote",
+                company=company,
+                location=self._location(item),
                 description=item.get("description") or "",
-                apply_url=item.get("url") or "",
-                job_types=[job_type] if job_type else [],
-                tags=[item.get("category")] if item.get("category") else [],
-                published_at=item.get("publication_date"),
+                apply_url=item.get("apply_url") or item.get("job_url") or "",
+                job_types=[employment] if employment else [],
+                tags=list(item.get("tech_stack") or item.get("skills") or []),
+                published_at=item.get("first_seen_at") or item.get("posted_date"),
+                requirements=item.get("requirements") or "",
+                experience_hint=level,
+                external_id=str(item.get("id") or ""),
             ))
         return jobs
 
 
-SOURCES = {source.name: source for source in (ArbeitnowSource(), RemotiveSource())}
+class HiringCafeSource(_HttpSource):
+    """hiringcafe.com public classic-search results endpoint (no key)."""
+
+    name = "hiringcafe"
+    url = "https://hiringcafe.com/api/classic-search/initial-results"
+    params = {"query": "junior"}
+    headers = {"Accept": "application/json", "Referer": "https://hiringcafe.com/"}
+
+    @staticmethod
+    def _apply_url(hit: dict) -> str:
+        url = (hit.get("apply_url") or "").strip()
+        if url.startswith("http"):
+            return url
+        if url.startswith("/"):
+            return "https://hiringcafe.com" + url
+        return ""
+
+    def parse(self, payload: dict) -> list[ScrapedJob]:
+        jobs = []
+        for hit in payload["hits"]:
+            info = hit.get("job_information") or {}
+            v5 = hit.get("v5_processed_job_data") or {}
+            title = info.get("title") or v5.get("core_job_title") or ""
+            company = v5.get("company_name") or ""
+            commitment = v5.get("commitment") or []
+            workplace = v5.get("workplace_type") or ""
+            seniority = v5.get("seniority_level") or ""
+            published = v5.get("estimated_publish_date") or ""
+            location = v5.get("formatted_workplace_location") or (
+                "Remote" if hit.get("isRemote") else "Remote")
+            description = " ".join(part for part in (
+                title, f"at {company}" if company else "", location,
+                workplace, " ".join(commitment),
+                f"Seniority: {seniority}" if seniority else "",
+                v5.get("company_tagline") or "",
+            ) if part)
+            jobs.append(ScrapedJob(
+                title=title,
+                company=company,
+                location=location,
+                description=description,
+                apply_url=self._apply_url(hit),
+                job_types=list(commitment),
+                tags=[],
+                published_at=published,
+                requirements="",
+                experience_hint=seniority,
+                external_id=str(hit.get("id") or hit.get("objectID") or ""),
+            ))
+        return jobs
+
+
+SOURCES = {source.name: source for source in (HiremetechSource(), HiringCafeSource())}
 
 
 def selected_source_names(env: Optional[dict] = None) -> list[str]:
@@ -278,21 +363,30 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _source_url(scraped: ScrapedJob, source_name: str) -> str:
+    if scraped.apply_url:
+        return scraped.apply_url
+    if scraped.external_id:
+        return f"{source_name}:{scraped.external_id}"
+    return f"{source_name}:{scraped.title}|{scraped.company}"
+
+
 def _row_for(scraped: ScrapedJob, source_name: str, company_id: Optional[str]) -> Optional[dict]:
     domain = classify_domain(scraped.title, scraped.tags, scraped.description)
     techs = classify_technologies(scraped.title, scraped.tags, scraped.description)
     return {
         "title": scraped.title,
         "description": scraped.description,
-        "requirements": ", ".join(techs),
+        "requirements": scraped.requirements or ", ".join(techs),
         "location": scraped.location,
         "domain": domain,
         "scope": classify_scope(scraped.job_types, scraped.title),
         "category": domain,
-        "experience_level": classify_experience(scraped.title, scraped.description),
+        "experience_level": classify_experience(
+            scraped.title, scraped.description, scraped.experience_hint),
         "technologies": ", ".join(techs),
         "source": source_name,
-        "source_url": scraped.apply_url or f"{source_name}:{scraped.title}|{scraped.company}",
+        "source_url": _source_url(scraped, source_name),
         "apply_url": scraped.apply_url,
         "company_id": company_id,
         "is_active": True,
@@ -318,7 +412,8 @@ def run_job_scraper(client: Any, sources: Optional[list] = None,
                                "inserted": 0, "skipped_existing": 0, "sources": {}}
     company_cache: dict[str, Optional[str]] = {}
     with httpx.Client(timeout=timeout, follow_redirects=True,
-                      headers={"User-Agent": "JuniorTech-Job-Scraper/1.0"}) as http:
+                      headers={"User-Agent": _BROWSER_UA,
+                               "Accept-Language": "he,en;q=0.9"}) as http:
         for source in sources:
             status: dict[str, Any] = {"status": "ok"}
             try:
@@ -335,17 +430,16 @@ def run_job_scraper(client: Any, sources: Optional[list] = None,
                 if not scraped.title or not scraped.company:
                     status["skipped_invalid"] = status.get("skipped_invalid", 0) + 1
                     continue
-                key = scraped.apply_url or f"{scraped.title}|{scraped.company}"
+                key = _source_url(scraped, source.name)
                 if key in seen_urls:
                     status["skipped_duplicates"] = status.get("skipped_duplicates", 0) + 1
                     continue
-                if junior_only and not _is_junior_friendly(scraped.title, scraped.description):
+                if junior_only and not _is_junior_friendly(scraped):
                     status["skipped_not_junior"] = status.get("skipped_not_junior", 0) + 1
                     continue
                 seen_urls.add(key)
                 company_id = None if dry_run else _company_id(client, scraped.company, company_cache)
-                row = _row_for(scraped, source.name, company_id)
-                rows.append(row)
+                rows.append(_row_for(scraped, source.name, company_id))
             status["classified"] = len(rows)
             if not dry_run and rows:
                 inserted = 0
