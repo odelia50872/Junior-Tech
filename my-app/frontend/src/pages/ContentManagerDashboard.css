@@ -100,6 +100,9 @@
   font-size: 0.9rem;
 }
 
+/* ── Focus-visible outlines ────────────────────────────────── */
+.logout-btn:focus-visible,
+.manage-card:focus-visible {
 /* ── Enter button ──────────────────────────────────────────── */
 .cm-enter-btn {
   padding: 0.65rem 2rem;
@@ -122,47 +125,33 @@
   outline-offset: 2px;
 }
 
-.manage-card:focus-visible {
-  outline: 2px solid #92400e;
-  outline-offset: 3px;
-}
-
-/* ── Responsive ────────────────────────────────────────────── */
+/* ── Responsive: 768px ─────────────────────────────────────── */
 @media (max-width: 768px) {
   .cm-page {
     padding: 1.25rem 1rem;
-    max-width: 100%;
+  }
+
+  .cm-header {
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
 
   .cm-title {
     font-size: 1.4rem;
   }
-}
 
-@media (max-width: 480px) {
-  .cm-page {
-    padding: 1rem 0.75rem;
-  }
-
-  .cm-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.5rem;
-  }
-
-  .cm-title {
-    font-size: 1.2rem;
-  }
-
-  .welcome-title {
-    font-size: 1.3rem;
+  .logout-btn {
+    min-height: 44px;
   }
 
   .manage-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   }
+}
 
-  .cm-enter-btn {
-    width: 100%;
+/* ── Responsive: 480px ─────────────────────────────────────── */
+@media (max-width: 480px) {
+  .manage-grid {
+    grid-template-columns: 1fr 1fr;
   }
 }

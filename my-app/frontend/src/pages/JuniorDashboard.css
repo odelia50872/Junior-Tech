@@ -250,3 +250,68 @@
 .feature-card-clickable:hover {
   background-color: #e8efff;
 }
+
+/* ── Focus-visible outlines ────────────────────────────────── */
+.logout-btn:focus-visible,
+.feature-card-clickable:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* ── Responsive: 768px ─────────────────────────────────────── */
+@media (max-width: 768px) {
+  .dashboard-page {
+    padding: 1.25rem 1rem;
+  }
+
+  .dashboard-title {
+    font-size: 1.4rem;
+  }
+
+  .dashboard-user-badge {
+    padding: 0.3rem 0.6rem 0.3rem 0.4rem;
+  }
+
+  .dashboard-user-email {
+    display: none;
+  }
+
+  .logout-btn {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .chart-row {
+    grid-template-columns: 4.5rem 1fr 1.5rem;
+    gap: 0.5rem;
+  }
+
+  .feature-grid {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+}
+
+/* ── Responsive: 480px ─────────────────────────────────────── */
+@media (max-width: 480px) {
+  .metrics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .feature-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .dashboard-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .dashboard-header__user {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

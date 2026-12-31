@@ -328,7 +328,82 @@
 }
 .hub-modal__link:hover { background: #1d4ed8; }
 
-/* ── State messages ────────────────────────────────────────── */
+/* ── Focus-visible outlines (keyboard nav) ─────────────────── */
+.hub-tab:focus-visible,
+.hub-back-btn:focus-visible,
+.hub-reset-btn:focus-visible,
+.hub-search:focus-visible,
+.hub-select:focus-visible,
+.hub-card:focus-visible,
+.hub-modal__close:focus-visible,
+.hub-retry-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* ── Responsive: 768px ─────────────────────────────────────── */
+@media (max-width: 768px) {
+  .hub-page {
+    padding: 1.25rem 1rem;
+  }
+
+  .hub-title {
+    font-size: 1.4rem;
+  }
+
+  .hub-header__top {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .hub-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hub-search,
+  .hub-select {
+    width: 100%;
+    min-width: unset;
+  }
+
+  .hub-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hub-tab {
+    padding: 0.6rem 1rem;
+    font-size: 0.9rem;
+    min-height: 44px;
+  }
+
+  .hub-back-btn {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+  }
+}
+
+/* ── Responsive: 480px ─────────────────────────────────────── */
+@media (max-width: 480px) {
+  .hub-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hub-modal {
+    padding: 1.1rem 1rem;
+    max-height: 92vh;
+  }
+
+  .hub-tab {
+    flex: 1;
+    text-align: center;
+    font-size: 0.85rem;
+  }
+
+  .hub-tabs {
+    width: 100%;
+  }
+}
 .hub-state-msg {
   text-align: center;
   color: #6b7280;
