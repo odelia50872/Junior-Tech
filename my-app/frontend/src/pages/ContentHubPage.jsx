@@ -23,8 +23,10 @@ const CATEGORY_COLOR = {
   'career':     { bg: '#ede9fe', color: '#6b21a8' },
 }
 
+const DEFAULT_CATEGORY_STYLE = { bg: '#f3f4f6', color: '#374151' }
+
 function categoryStyle(cat) {
-  return CATEGORY_COLOR[cat] || CATEGORY_COLOR['כללי']
+  return CATEGORY_COLOR[cat] || DEFAULT_CATEGORY_STYLE
 }
 
 // ── Main page ────────────────────────────────────────────────────
@@ -159,9 +161,9 @@ function ArticleCard({ article, onOpen }) {
         </span>
         <span className="hub-card__date">{formatArticleDate(article.created_at)}</span>
       </div>
-      <h3 className="hub-card__title">{article.title}</h3>
-      <p className="hub-card__summary">{(article.body || '').slice(0, 100)}{(article.body || '').length > 100 ? '...' : ''}</p>
-      <span className="hub-card__cta">קרא עוד ←</span>
+      <h3 className="hub-card__title" dir="auto">{article.title}</h3>
+      <p className="hub-card__summary" dir="auto">{(article.body || '').slice(0, 100)}{(article.body || '').length > 100 ? '...' : ''}</p>
+      <span className="hub-card__cta">← קרא עוד</span>
     </article>
   )
 }
@@ -177,9 +179,9 @@ function ArticleModal({ article, onClose }) {
           </span>
           <button className="hub-modal__close" onClick={onClose} aria-label="סגור">✕</button>
         </div>
-        <h2 className="hub-modal__title">{article.title}</h2>
+        <h2 className="hub-modal__title" dir="auto">{article.title}</h2>
         <p className="hub-modal__date">פורסם: {formatArticleDate(article.created_at)}</p>
-        <div className="hub-modal__body">{article.body || 'אין תוכן זמין.'}</div>
+        <div className="hub-modal__body" dir="auto">{article.body || 'אין תוכן זמין.'}</div>
       </div>
     </div>
   )
@@ -262,8 +264,8 @@ function MeetupCard({ meetup }) {
         </span>
         <span className="hub-card__date">{formatArticleDate(meetup.created_at)}</span>
       </div>
-      <h3 className="hub-card__title">{meetup.title}</h3>
-      <p className="hub-card__summary">{meetup.body || ''}</p>
+      <h3 className="hub-card__title" dir="auto">{meetup.title}</h3>
+      <p className="hub-card__summary" dir="auto">{meetup.body || ''}</p>
     </article>
   )
 }
