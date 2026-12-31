@@ -17,6 +17,7 @@ here using the same regex so the boundary stays clean.
 from __future__ import annotations
 
 import json
+import random
 import re
 from typing import Literal, Optional, Type, TypeVar
 
@@ -56,11 +57,94 @@ QUESTION_COUNT: int = 5
 MAX_CONTEXT_CHARS: int = 6000
 MAX_ANSWER_CHARS: int = 2000
 
-# Temperature values match the spec; kept as named constants to avoid magic
-# numbers scattered across prompt builders.
-_TEMPERATURE_QUESTIONS: float = 0.3
+# Temperature values — kept as named constants to avoid magic numbers.
+# _TEMPERATURE_QUESTIONS is set to 0.75: high enough to produce varied
+# question phrasing and subtopic selection across repeated calls while still
+# low enough that Gemini reliably returns valid JSON (hallucination risk
+# rises steeply above ~0.9 for structured output).
+_TEMPERATURE_QUESTIONS: float = 0.75
 _TEMPERATURE_FEEDBACK: float = 0.2
 _MAX_OUTPUT_TOKENS: int = 2048
+
+# ---------------------------------------------------------------------------
+# Domain subtopics for general interview question variety
+# ---------------------------------------------------------------------------
+
+# Used by generate_general_questions() to randomly sample concrete subtopics
+# per call so that repeated general interviews surface different questions.
+# Each domain has 10–12 junior-level technical subtopics.
+# BEHAVIORAL_THEMES is shared across all domains.
+
+GENERAL_SUBTOPICS: dict[str, list[str]] = {
+    "Frontend": [
+        "HTML semantics and accessibility (ARIA)",
+        "CSS layout: Flexbox and Grid",
+        "JavaScript event loop and asynchronous code (Promises, async/await)",
+        "React component lifecycle and hooks (useState, useEffect)",
+        "State management basics (Context API, Redux concepts)",
+        "REST API consumption and fetch/axios",
+        "Browser rendering and the DOM",
+        "Responsive design and media queries",
+        "Web performance basics (lazy loading, code splitting)",
+        "Version control with Git (branching, merge conflicts)",
+        "Unit testing with Jest and React Testing Library",
+        "TypeScript fundamentals for React",
+    ],
+    "Backend": [
+        "RESTful API design and HTTP methods",
+        "SQL queries: JOINs, aggregations, and indexes",
+        "Authentication and authorisation (JWT, sessions)",
+        "Object-Relational Mapping (ORM) basics",
+        "Database transactions and ACID properties",
+        "Asynchronous programming (async/await, task queues)",
+        "Error handling and logging best practices",
+        "Docker basics: images, containers, and Compose",
+        "Environment configuration and secrets management",
+        "Unit testing and mocking in Python/Node.js",
+        "Big-O complexity and common algorithm patterns",
+        "Caching strategies (in-memory, Redis basics)",
+    ],
+    "QA": [
+        "Test pyramid: unit, integration, and end-to-end tests",
+        "Writing effective test cases and test plans",
+        "Selenium / Playwright for browser automation",
+        "API testing with Postman or REST Assured",
+        "Bug lifecycle and defect tracking (Jira)",
+        "Regression testing and smoke testing",
+        "Boundary value analysis and equivalence partitioning",
+        "CI/CD pipeline integration for automated tests",
+        "Performance testing concepts (load, stress)",
+        "Mobile testing basics (Android/iOS emulators)",
+        "Test data management and environment setup",
+        "Accessibility testing tools and WCAG guidelines",
+    ],
+    "Fullstack": [
+        "HTTP request/response cycle and status codes",
+        "React component design and hooks",
+        "RESTful API design and JSON contracts",
+        "SQL vs NoSQL trade-offs",
+        "Authentication flow: JWT end-to-end",
+        "Git branching strategies (feature branches, PRs)",
+        "Docker basics for local development",
+        "State management on the frontend",
+        "Database schema design for a simple feature",
+        "Debugging across the stack (browser DevTools + server logs)",
+        "Writing testable code: separation of concerns",
+        "Deployment basics (environment variables, build pipelines)",
+    ],
+}
+
+# Behavioral focus themes shared across all domains.
+_BEHAVIORAL_THEMES: list[str] = [
+    "debugging a hard-to-reproduce bug under time pressure",
+    "collaborating on a code review (giving and receiving feedback)",
+    "learning a completely new tool or framework quickly",
+    "handling unclear or changing requirements mid-task",
+    "prioritising multiple tasks when deadlines conflict",
+    "working in a team where communication broke down",
+    "asking for help vs. solving a problem independently",
+    "recovering from a mistake that reached production",
+]
 
 # Regex matching scripts that must never appear in LLM output.
 # Identical coverage to job_extractor._FOREIGN_SCRIPT_RE; defined locally to
@@ -275,6 +359,51 @@ def _build_question_prompt(context_text: str) -> dict:
     return _build_gemini_request(system_text, user_text, _TEMPERATURE_QUESTIONS)
 
 
+def _build_general_question_prompt(
+    domain: str,
+    tech_subtopics: list[str],
+    behavioral_themes: list[str],
+) -> dict:
+    """
+    Build the Gemini request body for general (domain-only) question generation.
+
+    Unlike _build_question_prompt, this function receives pre-sampled subtopics
+    and behavioral themes so that each call to generate_general_questions()
+    produces a distinct set of questions rather than the same generic ones.
+
+    Parameters
+    ----------
+    domain            : one of ALLOWED_DOMAINS.
+    tech_subtopics    : exactly 3 distinct subtopics from GENERAL_SUBTOPICS[domain].
+    behavioral_themes : exactly 2 distinct themes from _BEHAVIORAL_THEMES.
+    """
+    tech_list = "\n".join(f"  - {t}" for t in tech_subtopics)
+    behav_list = "\n".join(f"  - {t}" for t in behavioral_themes)
+
+    system_text = (
+        "You are a professional technical interviewer generating interview questions "
+        "for junior software developers in Israel.\n\n"
+        f"{_LANGUAGE_RULES}\n\n"
+        "Generate exactly 5 interview questions: 3 technical and 2 behavioral.\n"
+        "Questions must be junior-level.\n\n"
+        "Return a JSON array of exactly 5 objects, each with:\n"
+        '  "id"   (integer 1–5),\n'
+        '  "text" (string, the question in Hebrew — keep technical terms in English),\n'
+        '  "type" (string, exactly "technical" or "behavioral").\n\n'
+        "The first 3 objects must have type \"technical\".\n"
+        "The last 2 objects must have type \"behavioral\"."
+    )
+    user_text = (
+        f"Domain: {domain}\n"
+        f"Experience level: Junior\n\n"
+        f"Base each of the 3 technical questions on one of these subtopics "
+        f"(one subtopic per question):\n{tech_list}\n\n"
+        f"Base each of the 2 behavioral questions on one of these themes "
+        f"(one theme per question):\n{behav_list}"
+    )
+    return _build_gemini_request(system_text, user_text, _TEMPERATURE_QUESTIONS)
+
+
 def _build_feedback_prompt(
     questions: list[dict],
     answers: list[str],
@@ -397,12 +526,9 @@ def generate_general_questions(domain: str) -> list[InterviewQuestion]:
             f"Domain '{domain}' is not allowed. "
             f"Allowed: {', '.join(ALLOWED_DOMAINS)}"
         )
-    context_text = (
-        f"תחום: {domain}\n"
-        f"רמת ניסיון: Junior\n"
-        f"צור שאלות ראיון כלליות למפתח junior בתחום {domain}."
-    )
-    prompt_body = _build_question_prompt(context_text)
+    tech_subtopics    = random.sample(GENERAL_SUBTOPICS[domain], 3)
+    behavioral_themes = random.sample(_BEHAVIORAL_THEMES, 2)
+    prompt_body = _build_general_question_prompt(domain, tech_subtopics, behavioral_themes)
     return _call_and_parse_json(
         prompt_body, InterviewQuestion, is_list=True, expected_count=QUESTION_COUNT
     )

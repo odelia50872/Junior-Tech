@@ -97,15 +97,16 @@ function generateMockId() {
 // (real or mock) into the shape the components consume.
 function normalizeApplication(record) {
   return {
-    id:           record.id,
-    user_id:      record.user_id,
-    job_id:       record.job_id ?? null,
-    job_title:    record.job_title,
-    company_name: record.company_name ?? '',
-    applied_at:   record.applied_at,
-    status:       record.status,
-    notes:        record.notes ?? record.personal_notes ?? '',
-    created_at:   record.created_at ?? null,
+    id:                 record.id,
+    user_id:            record.user_id,
+    job_id:             record.job_id ?? null,
+    job_title:          record.job_title,
+    company_name:       record.company_name ?? '',
+    applied_at:         record.applied_at,
+    status:             record.status,
+    notes:              record.notes ?? record.personal_notes ?? '',
+    created_at:         record.created_at ?? null,
+    interview_feedback: record.interview_feedback ?? null,
   }
 }
 
