@@ -112,29 +112,51 @@ function normalizeApplication(record) {
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
- * Fetch all applications for the logged-in user.
- * Optionally filter by status.
+ * One page of the logged-in user's applications (20 at most), newest first.
  *
- * @param {{ status?: string }} [params]
- * @returns {Promise<{ applications: Application[] }>}
+ * @param {{ status?: string, page?: number }} [params]
+ * @returns {Promise<{ applications: Application[], total: number, totalPages: number }>}
  */
-export async function getApplications({ status } = {}) {
+export async function getApplications({ status, page = 1 } = {}) {
   if (USE_MOCK) {
     await delay()
-    const list = status
-      ? _mockApplications.filter(a => a.status === status)
-      : [..._mockApplications]
-    return { applications: list }
+    const list = _mockApplications.filter(a => !status || a.status === status)
+    return { applications: list, total: list.length, totalPages: 1 }
   }
 
-  const url = new URL(`${API_URL}/api/applications`)
-  if (status) url.searchParams.set('status', status)
+  const params = new URLSearchParams({ page })
+  if (status) params.set('status', status)
 
-  const res = await fetch(url.toString(), { headers: authHeaders() })
+  const res = await fetch(`${API_URL}/api/applications?${params}`, { headers: authHeaders() })
   if (!res.ok) throw new Error(`GET /api/applications failed: ${res.status}`)
   const data = await res.json()
-  const list = Array.isArray(data.applications) ? data.applications : []
-  return { applications: list.map(normalizeApplication) }
+  return {
+    applications: data.applications.map(normalizeApplication),
+    total:        data.pagination.total,
+    totalPages:   data.pagination.total_pages,
+  }
+}
+
+/**
+ * How many applications the user has, in total and per status. The list is
+ * paged, so counts cannot be taken from it.
+ *
+ * @returns {Promise<{ total: number, by_status: Record<string, number> }>}
+ */
+export async function getApplicationsSummary() {
+  if (USE_MOCK) {
+    await delay()
+    const by_status = {}
+    for (const a of _mockApplications) by_status[a.status] = (by_status[a.status] || 0) + 1
+    return { total: _mockApplications.length, by_status }
+  }
+
+  const res = await fetch(`${API_URL}/api/applications/summary`, { headers: authHeaders() })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.detail || `GET /api/applications/summary failed: ${res.status}`)
+  }
+  return res.json()
 }
 
 /**

@@ -16,6 +16,7 @@
 
 .cm-title {
   font-size: 1.8rem;
+  color: #1e3a5f;
   margin: 0;
 }
 
@@ -44,7 +45,7 @@
 
 .welcome-title {
   font-size: 1.6rem;
-  color: #92400e;
+  color: #1e3a5f;
   margin-bottom: 0.3rem;
 }
 
@@ -65,16 +66,17 @@
   flex-direction: column;
   align-items: center;
   gap: 0.4rem;
-  background-color: #fef9f0;
+  background-color: #f4f7ff;
   border-radius: 12px;
   padding: 1.2rem;
   text-align: center;
-  border: 1px solid #fed7aa;
-  transition: transform 0.15s ease;
+  border: 1px solid #e5e7eb;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .manage-card:hover {
   transform: translateY(-2px);
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.1);
 }
 
 .card-emoji {
@@ -84,7 +86,7 @@
 .card-title {
   font-weight: bold;
   font-size: 0.95rem;
-  color: #92400e;
+  color: #1e3a5f;
 }
 
 .card-desc {

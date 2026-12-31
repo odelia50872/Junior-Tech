@@ -69,8 +69,14 @@
 .jobs-board__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-items: stretch;
   gap: 1rem;
   margin-bottom: 1.5rem;
+}
+
+.jobs-board__grid > * {
+  display: flex;
+  flex-direction: column;
 }
 
 /* ── Empty state ───────────────────────────────────────────── */
@@ -107,45 +113,3 @@
   background: #dbeafe;
 }
 
-/* ── Pagination ────────────────────────────────────────────── */
-.jobs-board__pagination {
-  display: flex;
-  justify-content: center;
-  gap: 0.4rem;
-  margin-top: 0.5rem;
-  /* ltr so page numbers read left-to-right */
-  direction: ltr;
-}
-
-.pagination__btn {
-  min-width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 8px;
-  border: 1px solid #e5e7eb;
-  background: #ffffff;
-  color: #374151;
-  font-size: 0.9rem;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.pagination__btn:hover:not(:disabled) {
-  background: #f3f4f6;
-  border-color: #d1d5db;
-}
-
-.pagination__btn:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.pagination__btn--active {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.pagination__btn--active:hover {
-  background: #1d4ed8;
-}

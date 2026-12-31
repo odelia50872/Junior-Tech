@@ -4,8 +4,8 @@
  * Landing page for junior users after a successful login.
  *
  * Sprint 2 additions:
- *   - Live metric cards computed from the logged-in user's applications
- *     (GET /api/applications — mock until backend merges)
+ *   - Live metric cards for the logged-in user's applications
+ *     (GET /api/applications/summary — counts only)
  *   - Status distribution chart (CSS bars, no chart library)
  *   - Feature cards are now clickable links; the tracker card leads
  *     to /tracker (US 3.1.2)
@@ -16,7 +16,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  getApplications,
+  getApplicationsSummary,
   STATUS_OPTIONS,
 } from '../services/applicationsApi'
 import './JuniorDashboard.css'
@@ -25,14 +25,16 @@ export default function JuniorDashboard() {
   const navigate = useNavigate()
   const user = JSON.parse(localStorage.getItem('jt_user') || '{}')
 
-  const [applications, setApplications] = useState([])
+  const [summary, setSummary] = useState(null)
   const [statsError, setStatsError] = useState(false)
 
   useEffect(() => {
-    // Metrics reflect ONLY the logged-in user's applications
-    getApplications()
-      .then(data => setApplications(data.applications))
-      .catch(() => setStatsError(true))
+    getApplicationsSummary()
+      .then(setSummary)
+      .catch(err => {
+        console.error('[Dashboard] getApplicationsSummary failed:', err.message)
+        setStatsError(true)
+      })
   }, [])
 
   function handleLogout() {
@@ -42,12 +44,11 @@ export default function JuniorDashboard() {
   }
 
   // ── Metric cards (US 3.1.3) ──────────────────────────────────
-  const total = applications.length
-  const open = applications.filter(a =>
-    a.status === 'sent' || a.status === 'interview'
-  ).length
-  const interviews = applications.filter(a => a.status === 'interview').length
-  const offers = applications.filter(a => a.status === 'offer').length
+  const countOf = status => summary?.by_status[status] || 0
+  const total = summary?.total || 0
+  const open = countOf('sent') + countOf('interview')
+  const interviews = countOf('interview')
+  const offers = countOf('offer')
 
   const metrics = [
     { label: 'סה״כ מועמדויות', value: total, emoji: '📋' },
@@ -59,7 +60,7 @@ export default function JuniorDashboard() {
   // ── Status distribution (CSS bar chart) ──────────────────────
   const statusCounts = STATUS_OPTIONS.map(s => ({
     ...s,
-    count: applications.filter(a => a.status === s.value).length,
+    count: countOf(s.value),
   }))
   const maxCount = Math.max(...statusCounts.map(s => s.count), 1)
 
@@ -94,10 +95,10 @@ export default function JuniorDashboard() {
         {statsError && (
           <p className="metrics-error">לא ניתן לטעון את המדדים כרגע</p>
         )}
-        {!statsError && total === 0 && (
+        {!statsError && !summary && (
           <p className="metrics-loading">טוען מדדים...</p>
         )}
-        {!statsError && total > 0 && (
+        {!statsError && summary && (
           <div className="metrics-grid">
             {metrics.map(m => (
               <div key={m.label} className="metric-card">
@@ -139,6 +140,7 @@ export default function JuniorDashboard() {
       <div className="feature-grid">
         <FeatureCard emoji="💼" title="לוח משרות"       desc="חפש וסנן משרות ג'וניורים" onClick={() => navigate('/jobs')} />
         <FeatureCard emoji="📋" title="טבלת המעקב"     desc="עקוב אחר המועמדויות שלך"  onClick={() => navigate('/tracker')} />
+        <FeatureCard emoji="📚" title="מאמרים ומפגשים" desc="תוכן מקצועי ואירועים"      onClick={() => navigate('/hub')} />
         <FeatureCard emoji="🤖" title="סיכום AI"        desc="סכם משרות חיצוניות"       onClick={() => navigate('/summarize')} />
         <FeatureCard emoji="🎤" title="סימולציית ראיון" desc="התאמן לפני הראיון"         />
         <FeatureCard emoji="👤" title="הפרופיל שלי"     desc="פרטים אישיים והעדפות חיפוש" onClick={() => navigate('/profile')} />

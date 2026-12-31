@@ -1,15 +1,23 @@
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from rate_limit import ai_rate_limit, api_rate_limit
 from dotenv import load_dotenv
 from supabase import create_client, Client
 from pydantic import BaseModel, EmailStr, HttpUrl, field_validator, model_validator
 from passlib.context import CryptContext
 from jose import jwt, JWTError
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Literal
+from concurrent.futures import ThreadPoolExecutor
+from typing import Optional, Literal, get_args
 import os
+import threading
+import time
 import uuid
+
+import anyio.to_thread
 
 from services.job_extractor import (
     extract_job_details,
@@ -20,6 +28,10 @@ from services.job_extractor import (
     LLMError,
     ParseError,
     ValidationError,
+)
+from services.job_scraper import (
+    start_job_scraper_scheduler,
+    stop_job_scraper_scheduler,
 )
 from services.response_rate_job import (
     MIN_APPLICATIONS_FOR_STATS,
@@ -59,14 +71,52 @@ SUPABASE_KEY: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABAS
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
-# Fix SSL for NetFree / corporate proxy
+# How many requests are served at the same time. An endpoint spends almost all
+# of its time waiting for Supabase (~290 ms per call), so the defaults (40
+# worker threads) make requests queue long before the CPU or the database is
+# busy. See loadtest/.
+API_CONCURRENCY = int(os.getenv("API_CONCURRENCY", "100"))
+
 import httpx
+
+
+class _PerThreadTransport(httpx.BaseTransport):
+    """
+    Gives every worker thread its own kept-alive connection to Supabase.
+
+    One connection pool shared by all threads scans all of its connections
+    under a lock on every request, so with hundreds of threads the API spent
+    its time in the pool (15 s responses in the load test) and not on work.
+    """
+
+    def __init__(self):
+        self._local = threading.local()
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        transport = getattr(self._local, "transport", None)
+        if transport is None:
+            # verify=False: fix SSL for NetFree / corporate proxy
+            transport = self._local.transport = httpx.HTTPTransport(
+                verify=False,
+                limits=httpx.Limits(max_connections=2, max_keepalive_connections=1,
+                                    keepalive_expiry=60),
+            )
+        return transport.handle_request(request)
+
+
 if SUPABASE_URL and isinstance(supabase.postgrest.session, httpx.Client):
     supabase.postgrest.session = httpx.Client(
         base_url=str(supabase.postgrest.session.base_url),
         headers=dict(supabase.postgrest.session.headers),
-        verify=False,
+        transport=_PerThreadTransport(),
+        timeout=httpx.Timeout(10.0),
     )
+
+
+@app.on_event("startup")
+async def _set_api_concurrency():
+    # Sync endpoints run in this thread pool.
+    anyio.to_thread.current_default_thread_limiter().total_tokens = API_CONCURRENCY
 
 # Password hashing
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -104,7 +154,7 @@ def create_access_token(user_id: str, role: str) -> str:
 _bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_current_user_id(
+async def get_current_user_id(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
 ) -> str:
     """
@@ -391,7 +441,7 @@ class SummarizeRequest(BaseModel):
 
 
 @app.post("/api/jobs/summarize")
-def summarize_job(body: SummarizeRequest) -> dict:
+def summarize_job(body: SummarizeRequest, _rl: None = Depends(ai_rate_limit)) -> dict:
     """
     Accepts a job-posting URL, scrapes it, and returns structured JobDetails
     extracted by the Gemini LLM via extract_job_details().
@@ -431,6 +481,224 @@ def get_jobs_preview():
     return {"jobs": result.data}
 
 
+# ── Public: Articles browse ───────────────────────────────────────────────────
+@app.get("/api/articles")
+def get_articles(search: Optional[str] = None, topic: Optional[str] = None):
+    """Public endpoint — returns article content_items, optionally filtered."""
+    try:
+        query = supabase.table("content_items").select("*").eq("type", "article")
+        if topic:
+            query = query.eq("topic", topic)
+        result = query.order("created_at", desc=True).execute()
+        items = result.data or []
+        if search:
+            s = search.lower()
+            items = [a for a in items if
+                     s in (a.get("title") or "").lower() or
+                     s in (a.get("body")  or "").lower()]
+        return {"articles": items}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Public: Meetups browse ────────────────────────────────────────────────────
+@app.get("/api/meetups")
+def get_meetups(search: Optional[str] = None, upcoming_only: bool = False):
+    """Public endpoint — returns meetup content_items, optionally filtered."""
+    try:
+        query = supabase.table("content_items").select("*").eq("type", "meetup")
+        result = query.order("created_at", desc=True).execute()
+        items = result.data or []
+        if upcoming_only:
+            now = datetime.now(timezone.utc).isoformat()
+            items = [m for m in items if (m.get("event_date") or "") >= now[:10]]
+        if search:
+            s = search.lower()
+            items = [m for m in items if
+                     s in (m.get("title") or "").lower() or
+                     s in (m.get("body")  or "").lower()]
+        return {"meetups": items}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Admin: JWT auth helper ────────────────────────────────────────────────────
+from fastapi import Header
+
+def require_admin(authorization: str = Header(default="")):
+    """
+    Decodes the Bearer token and verifies the caller has role 'admin'
+    or 'content_manager'. Raises 401/403 on failure.
+    """
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="לא מחובר")
+    token = authorization.split(" ", 1)[1]
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except Exception:
+        raise HTTPException(status_code=401, detail="טוקן לא תקין")
+    role = payload.get("role", "")
+    if role not in ("admin", "content_manager"):
+        raise HTTPException(status_code=403, detail="אין הרשאה לביצוע פעולה זו")
+    return payload
+
+# ── Admin: Jobs CRUD ──────────────────────────────────────────────────────────
+
+class JobBody(BaseModel):
+    title:        str
+    company_name: str
+    location:     Optional[str] = None
+    job_type:     Optional[str] = None
+    external_url: Optional[str] = None
+    is_active:    bool = True
+    category:     Optional[str] = None
+
+
+@app.get("/api/admin/jobs")
+def admin_list_jobs(auth=__import__('fastapi').Depends(require_admin)):
+    result = supabase.table("jobs").select("*").order("created_at", desc=True).execute()
+    return {"jobs": result.data}
+
+
+@app.post("/api/admin/jobs", status_code=201)
+def admin_create_job(body: JobBody, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        result = supabase.table("jobs").insert(body.model_dump(exclude_none=True)).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return {"job": result.data[0]}
+
+
+@app.put("/api/admin/jobs/{job_id}")
+def admin_update_job(job_id: str, body: JobBody, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        result = supabase.table("jobs").update(body.model_dump(exclude_none=True)).eq("id", job_id).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if not result.data:
+        raise HTTPException(status_code=404, detail="משרה לא נמצאה")
+    return {"job": result.data[0]}
+
+
+@app.delete("/api/admin/jobs/{job_id}", status_code=204)
+def admin_delete_job(job_id: str, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        supabase.table("jobs").delete().eq("id", job_id).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return
+
+
+# ── Admin: Articles CRUD ──────────────────────────────────────────────────────
+# All article operations target public.content_items WHERE type = 'article'
+
+class ArticleBody(BaseModel):
+    title:      str
+    body:       Optional[str] = None
+    topic:      Optional[str] = None
+
+
+@app.get("/api/admin/articles")
+def admin_list_articles(auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        result = (supabase.table("content_items")
+                  .select("*").eq("type", "article")
+                  .order("created_at", desc=True).execute())
+        return {"articles": result.data}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/admin/articles", status_code=201)
+def admin_create_article(body: ArticleBody, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        payload = body.model_dump(exclude_none=True)
+        payload["type"] = "article"
+        payload["created_by"] = auth.get("sub")   # user id from JWT
+        result = supabase.table("content_items").insert(payload).execute()
+        return {"article": result.data[0]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/api/admin/articles/{article_id}")
+def admin_update_article(article_id: str, body: ArticleBody,
+                          auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        payload = body.model_dump(exclude_none=True)
+        payload["type"] = "article"
+        result = (supabase.table("content_items")
+                  .update(payload).eq("id", article_id).eq("type", "article").execute())
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if not result.data:
+        raise HTTPException(status_code=404, detail="מאמר לא נמצא")
+    return {"article": result.data[0]}
+
+
+@app.delete("/api/admin/articles/{article_id}", status_code=204)
+def admin_delete_article(article_id: str, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        supabase.table("content_items").delete().eq("id", article_id).eq("type", "article").execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return
+
+
+# ── Admin: Meetups CRUD ───────────────────────────────────────────────────────
+# All meetup operations target public.content_items WHERE type = 'meetup'
+
+class MeetupBody(BaseModel):
+    title:      str
+    body:       Optional[str] = None
+    topic:      Optional[str] = None
+
+
+@app.get("/api/admin/meetups")
+def admin_list_meetups(auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        result = (supabase.table("content_items")
+                  .select("*").eq("type", "meetup")
+                  .order("created_at", desc=True).execute())
+        return {"meetups": result.data}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/admin/meetups", status_code=201)
+def admin_create_meetup(body: MeetupBody, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        payload = body.model_dump(exclude_none=True)
+        payload["type"] = "meetup"
+        payload["created_by"] = auth.get("sub")   # user id from JWT
+        result = supabase.table("content_items").insert(payload).execute()
+        return {"meetup": result.data[0]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/api/admin/meetups/{meetup_id}")
+def admin_update_meetup(meetup_id: str, body: MeetupBody,
+                         auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        payload = body.model_dump(exclude_none=True)
+        payload["type"] = "meetup"
+        result = (supabase.table("content_items")
+                  .update(payload).eq("id", meetup_id).eq("type", "meetup").execute())
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if not result.data:
+        raise HTTPException(status_code=404, detail="מפגש לא נמצא")
+    return {"meetup": result.data[0]}
+
+
+@app.delete("/api/admin/meetups/{meetup_id}", status_code=204)
+def admin_delete_meetup(meetup_id: str, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        supabase.table("content_items").delete().eq("id", meetup_id).eq("type", "meetup").execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return
 # ── Company response rates (daily job) ───────────────────────────────────────
 # The numbers are computed once a day inside the database
 # (services/response_rate_job.py → run_daily_response_rate_job()).
@@ -440,11 +708,13 @@ def get_jobs_preview():
 @app.on_event("startup")
 def _start_scheduled_jobs():
     start_response_rate_scheduler(supabase)
+    start_job_scraper_scheduler(supabase)
 
 
 @app.on_event("shutdown")
 def _stop_scheduled_jobs():
     stop_response_rate_scheduler()
+    stop_job_scraper_scheduler()
 
 
 def _company_rate_row(row: dict) -> dict:
@@ -505,6 +775,73 @@ def get_company_response_rate(company_id: str):
     if not result.data:
         raise HTTPException(status_code=404, detail="אין מספיק נתונים להצגת שיעור היענות עבור חברה זו")
     return {"company": _company_rate_row(result.data[0])}
+
+
+# ── Pagination (shared by the jobs board and the applications tracker) ───────
+MAX_PAGE_SIZE = 20
+
+
+def _fetch_page(build_query, page: int, page_size: int) -> tuple[list, dict]:
+    """
+    Runs one page of a query and returns (rows, pagination metadata).
+
+    build_query must return a fresh, ordered query selected with
+    count="exact", so the total arrives in the same round trip as the rows.
+    """
+    start = (page - 1) * page_size
+    try:
+        res = build_query().range(start, start + page_size - 1).execute()
+        rows, total = res.data or [], res.count or 0
+    except Exception as e:
+        # PostgREST answers 416 / PGRST103 when the offset is past the last
+        # row. That is just an empty page, so only the total is still needed.
+        if "PGRST103" not in str(e):
+            raise
+        rows, total = [], build_query().range(0, 0).execute().count or 0
+    return rows, {
+        "page":        page,
+        "page_size":   page_size,
+        "total":       total,
+        "total_pages": (total + page_size - 1) // page_size,
+    }
+
+
+class _TTLCache:
+    """Small in-memory cache; every entry expires after ttl seconds (0 = off)."""
+
+    def __init__(self, ttl: float, max_entries: int):
+        self.ttl, self.max_entries = ttl, max_entries
+        self._data: dict = {}
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        entry = self._data.get(key)
+        return entry[1] if entry and entry[0] > time.monotonic() else None
+
+    def set(self, key, value) -> None:
+        if self.ttl <= 0:
+            return
+        with self._lock:
+            if len(self._data) >= self.max_entries:
+                self._data.clear()
+            self._data[key] = (time.monotonic() + self.ttl, value)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._data.clear()
+
+
+def _contains_pattern(value: str) -> str:
+    """
+    ILIKE pattern for "contains value".
+
+    The wildcard is written as *, PostgREST's alias for %, because httpx sends
+    a % followed by two hex digits as is: "%Backend" would arrive as the byte
+    0xBA + "ckend". For the same reason a % or * typed by the user becomes _
+    (any one character).
+    """
+    literal = value.replace("\\", "\\\\").replace("_", "\\_")
+    return "*" + literal.replace("%", "_").replace("*", "_") + "*"
 
 
 # ── Applications (Task 61 — US 3.1.1) ────────────────────────────────────────
@@ -570,6 +907,7 @@ class CreateApplicationRequest(BaseModel):
 def create_application(
     body: CreateApplicationRequest,
     user_id: str = Depends(get_current_user_id),
+    _rl: None = Depends(api_rate_limit),
 ):
     """
     Creates a new application for the authenticated user.
@@ -663,6 +1001,151 @@ def create_application(
 
     return {"application": record}
 
+
+ApplicationStatus = Literal["sent", "interview", "offer", "rejected", "no_response"]
+
+
+@app.get("/api/applications")
+def list_applications(
+    page: int = Query(1, ge=1, le=100_000),
+    page_size: int = Query(MAX_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    status: Optional[ApplicationStatus] = None,
+    user_id: str = Depends(get_current_user_id),
+):
+    """
+    Tracker table (US 3.1.2) — one page of the caller's own applications,
+    newest first. user_id always comes from the JWT.
+    """
+    def build_query():
+        q = (
+            supabase.table("applications")
+            .select(
+                "id, job_id, company_id, job_title, applied_at, status, "
+                "personal_notes, created_at, companies(name)",
+                count="exact",
+            )
+            .eq("user_id", user_id)
+        )
+        if status:
+            q = q.eq("status", status)
+        return q.order("applied_at", desc=True).order("id", desc=True)
+
+    try:
+        rows, pagination = _fetch_page(build_query, page, page_size)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error (applications list): {str(e)}")
+
+    applications = []
+    for row in rows:
+        item = dict(row)
+        item["company_name"] = (item.pop("companies", None) or {}).get("name")
+        item["notes"] = item.pop("personal_notes", None) or ""
+        applications.append(item)
+    return {"applications": applications, "pagination": pagination}
+
+
+# Runs the five counts of a summary side by side. Kept for the life of the
+# process, so its threads reuse their connections to Supabase.
+_summary_pool = ThreadPoolExecutor(max_workers=20, thread_name_prefix="summary")
+
+
+@app.get("/api/applications/summary")
+def get_applications_summary(user_id: str = Depends(get_current_user_id)):
+    """
+    How many applications the caller has in each status. The table is paged,
+    so the filter chips and dashboard cards cannot count the rows themselves.
+    Only the counts are used; each query reads a single row.
+    """
+    def count(status: str) -> int:
+        return (
+            supabase.table("applications")
+            .select("id", count="exact")
+            .eq("user_id", user_id)
+            .eq("status", status)
+            .limit(1)
+            .execute()
+            .count or 0
+        )
+
+    statuses = get_args(ApplicationStatus)
+    try:
+        by_status = dict(zip(statuses, _summary_pool.map(count, statuses)))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error (applications summary): {str(e)}")
+    return {"total": sum(by_status.values()), "by_status": by_status}
+
+
+# ── PATCH /api/applications/{id}  (US 3.1.2 — Task #69) ─────────────────────
+
+class PatchApplicationRequest(BaseModel):
+    status: Optional[ApplicationStatus] = None
+    notes:  Optional[str]               = None
+
+    model_config = {"extra": "forbid"}
+
+    @model_validator(mode="after")
+    def at_least_one_field(self) -> "PatchApplicationRequest":
+        if self.status is None and self.notes is None:
+            raise ValueError("לפחות שדה אחד (status או notes) חייב להיות מסופק")
+        return self
+
+
+@app.patch("/api/applications/{application_id}", status_code=200)
+def patch_application(
+    application_id: str,
+    body: PatchApplicationRequest,
+    user_id: str = Depends(get_current_user_id),
+):
+    """
+    Updates status and/or notes (personal_notes) of a single application.
+
+    Security:
+      - Only the owner (user_id from JWT == application.user_id) may update.
+      - Returns 404 whether the row is missing OR belongs to another user,
+        to avoid leaking existence of other users' applications.
+    """
+    # Verify ownership
+    try:
+        existing = (
+            supabase.table("applications")
+            .select("id, user_id")
+            .eq("id", application_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error (lookup): {str(e)}")
+
+    if not existing.data or existing.data[0]["user_id"] != user_id:
+        raise HTTPException(status_code=404, detail="המועמדות לא נמצאה")
+
+    # Build update payload
+    patch: dict = {}
+    if body.status is not None:
+        patch["status"] = body.status
+    if body.notes is not None:
+        patch["personal_notes"] = body.notes  # column name in DB
+
+    try:
+        supabase.table("applications").update(patch).eq("id", application_id).execute()
+        result = (
+            supabase.table("applications")
+            .select("id, user_id, job_id, job_title, applied_at, status, personal_notes, created_at")
+            .eq("id", application_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"DB error (update): {str(e)}")
+
+    if not result.data:
+        raise HTTPException(status_code=500, detail="העדכון לא החזיר נתונים")
+
+    record = result.data[0]
+    record["notes"] = record.pop("personal_notes", None) or ""
+    return {"application": record}
+
+
 # ── Content management S12 / S13 (task 56 — RBAC) ────────────────────────────
 # Every S12/S13 endpoint must depend on require_content_manager, so the role is
 # checked on the server (401 without a valid token, 403 for juniors).
@@ -700,13 +1183,31 @@ _COMPANY_EMBED = "companies(name, total_applications, total_interviews, response
 _JOB_VIEWER_ROLES = {"junior", "content_manager"}
 
 
-def _require_job_viewer(user_id: str = Depends(get_current_user_id)) -> str:
+# The board is the same for every user, so its pages are kept for a few seconds
+# instead of asking Supabase again for each of 500 users. A new or closed job
+# therefore shows up on the board within JOBS_CACHE_SECONDS at most.
+JOBS_CACHE_SECONDS = float(os.getenv("JOBS_CACHE_SECONDS", "15"))
+_board_cache = _TTLCache(JOBS_CACHE_SECONDS, max_entries=500)
+_viewer_cache = _TTLCache(JOBS_CACHE_SECONDS, max_entries=10_000)
+
+
+async def _require_job_viewer(user_id: str = Depends(get_current_user_id)) -> str:
     """
     Server-side check that the caller is a logged-in junior or content manager.
     The role is read from the users table, not trusted from the token.
     TODO: replace with require_role(...) once PR 21 (feature/ayala-login)
     is merged into main.
+
+    An allowed role is remembered for JOBS_CACHE_SECONDS. Refusals are not.
     """
+    if _viewer_cache.get(user_id):
+        return user_id
+    await run_in_threadpool(_check_job_viewer, user_id)
+    _viewer_cache.set(user_id, True)
+    return user_id
+
+
+def _check_job_viewer(user_id: str) -> None:
     try:
         res = supabase.table("users").select("role").eq("id", user_id).limit(1).execute()
     except Exception as e:
@@ -715,7 +1216,6 @@ def _require_job_viewer(user_id: str = Depends(get_current_user_id)) -> str:
         raise HTTPException(status_code=401, detail="User not found")
     if res.data[0].get("role") not in _JOB_VIEWER_ROLES:
         raise HTTPException(status_code=403, detail="Not allowed")
-    return user_id
 
 
 def _is_uuid(value: str) -> bool:
@@ -746,37 +1246,104 @@ def company_response_stats(company: Optional[dict]) -> dict:
         "updated_at":        company.get("stats_updated_at"),
     }
 
+JobDomain = Literal["frontend", "backend", "fullstack", "qa", "devops", "data", "other"]
+JobScope = Literal["full_time", "part_time", "contract", "internship"]
+
+# A search term may match many company names; their ids go into the request
+# URL, so the number is capped.
+_MAX_SEARCH_COMPANIES = 100
+
+
+def _jobs_search_filter(term: str) -> str:
+    """PostgREST or=(...) filter: title, description or company name contains term."""
+    pattern = _contains_pattern(term)
+    companies = (
+        supabase.table("companies")
+        .select("id")
+        .ilike("name", pattern)
+        .limit(_MAX_SEARCH_COMPANIES)
+        .execute()
+    )
+    # Inside or=(...) the value is quoted, so commas and brackets typed by the
+    # user stay part of the text and cannot add conditions.
+    quoted = '"' + pattern.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    conditions = [f"title.ilike.{quoted}", f"description.ilike.{quoted}"]
+    ids = [c["id"] for c in companies.data or []]
+    if ids:
+        conditions.append(f"company_id.in.({','.join(ids)})")
+    return ",".join(conditions)
+
+
 @app.get("/api/jobs")
-def list_jobs(user_id: str = Depends(_require_job_viewer)):
+async def list_jobs(
+    page: int = Query(1, ge=1, le=100_000),
+    page_size: int = Query(MAX_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    search: str = Query("", max_length=100),
+    domain: Optional[JobDomain] = None,
+    scope: Optional[JobScope] = None,
+    location: str = Query("", max_length=100),
+    user_id: str = Depends(_require_job_viewer),
+    _rl: None = Depends(api_rate_limit),
+):
     """
-    Jobs board (US 2.1.1) — all active jobs from the DB with the company name,
-    newest first. Filtering / pagination stay client-side (useJobFilters).
+    Jobs board (US 2.1.1) — one page (20 jobs at most) of the active jobs,
+    newest first. Search, filters and paging all run in the database, on the
+    indexes from migrations/add_search_indexes.sql.
     """
+    search, location = search.strip(), location.strip()
+    cache_key = (page, page_size, search.lower(), domain, scope, location.lower())
+    # Kept as ready-to-send JSON: a cached page is answered right here, without
+    # a worker thread or encoding the 20 jobs again.
+    body = _board_cache.get(cache_key)
+    if body is None:
+        body = await run_in_threadpool(
+            _load_jobs_page, page, page_size, search, domain, scope, location)
+        _board_cache.set(cache_key, body)
+    return Response(body, media_type="application/json")
+
+
+def _load_jobs_page(page: int, page_size: int, search: str, domain: Optional[str],
+                    scope: Optional[str], location: str) -> bytes:
+    """Reads one page of the board from Supabase and returns the JSON body."""
     try:
-        res = (
-            supabase.table("jobs")
-            .select(
-                "id, title, description, location, domain, scope, "
-                "published_at, company_id, companies(name)"
+        search_filter = _jobs_search_filter(search) if search else None
+
+        def build_query():
+            q = (
+                supabase.table("jobs")
+                .select(
+                    "id, title, description, location, domain, scope, "
+                    "published_at, company_id, companies(name)",
+                    count="exact",
+                )
+                .eq("is_active", True)
             )
-            .eq("is_active", True)
-            .order("published_at", desc=True)
-            .execute()
-        )
+            if domain:
+                q = q.eq("domain", domain)
+            if scope:
+                q = q.eq("scope", scope)
+            if location:
+                q = q.ilike("location", _contains_pattern(location))
+            if search_filter:
+                q = q.or_(search_filter)
+            # id breaks ties, so a job never repeats or goes missing between pages.
+            return q.order("published_at", desc=True).order("id", desc=True)
+
+        rows, pagination = _fetch_page(build_query, page, page_size)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"DB error (jobs list): {str(e)}")
 
     jobs = []
-    for row in res.data or []:
+    for row in rows:
         job = dict(row)
         company = job.pop("companies", None) or {}
         job["company_name"] = company.get("name")
         jobs.append(job)
-    return {"jobs": jobs}
+    return JSONResponse({"jobs": jobs, "pagination": pagination}).body
 
 
 @app.get("/api/jobs/{job_id}")
-def get_job_details(job_id: str, user_id: str = Depends(_require_job_viewer)):
+def get_job_details(job_id: str, user_id: str = Depends(_require_job_viewer), _rl: None = Depends(api_rate_limit)):
     """
     S6 — full job details + the company's anonymous response stats.
     Requires a logged-in junior or content manager (JWT + role checked

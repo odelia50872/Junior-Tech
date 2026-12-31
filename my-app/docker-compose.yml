@@ -6,15 +6,18 @@
 #   backend   – FastAPI (Python)          → http://localhost:8000
 #
 # The database in production is Supabase.
-# The local `db` service is provided so the team can develop
-# fully offline. Set DATABASE_URL in .env to point at Supabase
-# when you want to use the hosted database instead.
+# Set DATABASE_URL in .env to point at Supabase when you want
+# to use the hosted database instead of a local container.
+#
+# Quick start:
+#   cp .env.example .env   # fill in real values
+#   docker compose up --build
 # ============================================================
 
 services:
 
   # ----------------------------------------------------------
-  # Frontend – React SPA (Vite)
+  # Frontend – React SPA (Vite dev server)
   # ----------------------------------------------------------
   frontend:
     build:
@@ -39,7 +42,7 @@ services:
     restart: unless-stopped
 
   # ----------------------------------------------------------
-  # Backend – FastAPI (Python)
+  # Backend – FastAPI (Python 3.11)
   # ----------------------------------------------------------
   backend:
     build: ./backend
@@ -51,32 +54,52 @@ services:
     env_file:
       - .env
     environment:
+      # ---- Supabase ----
       - SUPABASE_URL=${SUPABASE_URL}
       - SUPABASE_KEY=${SUPABASE_KEY}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+
+      # ---- AI ----
       - GEMINI_API_KEY=${GEMINI_API_KEY}
+
+      # ---- Auth ----
       - JWT_SECRET=${JWT_SECRET}
       - JWT_EXPIRES_IN=${JWT_EXPIRES_IN:-7d}
+
+      # ---- Scheduled jobs ----
       - JOB_SCRAPE_CRON=${JOB_SCRAPE_CRON:-0 6 * * *}
+      - JOB_SCRAPE_SOURCES=${JOB_SCRAPE_SOURCES:-hiremetech,hiringcafe}
+      - JOB_SCRAPE_TIMEOUT_SECONDS=${JOB_SCRAPE_TIMEOUT_SECONDS:-20}
+      - JOB_SCRAPE_JUNIOR_ONLY=${JOB_SCRAPE_JUNIOR_ONLY:-true}
       - RESPONSE_RATE_CRON=${RESPONSE_RATE_CRON:-0 7 * * *}
+
+      # ---- Rate limiting ----
+      - RATE_LIMIT_ENABLED=${RATE_LIMIT_ENABLED:-true}
+      - RATE_LIMIT_AI_PER_MINUTE=${RATE_LIMIT_AI_PER_MINUTE:-5}
+      - RATE_LIMIT_AI_PER_HOUR=${RATE_LIMIT_AI_PER_HOUR:-20}
+      - RATE_LIMIT_AI_PER_DAY=${RATE_LIMIT_AI_PER_DAY:-50}
+      - RATE_LIMIT_API_PER_MINUTE=${RATE_LIMIT_API_PER_MINUTE:-60}
+      - RATE_LIMIT_API_PER_HOUR=${RATE_LIMIT_API_PER_HOUR:-500}
+
+      # ---- Performance ----
+      - API_CONCURRENCY=${API_CONCURRENCY:-100}
+      - JOBS_CACHE_SECONDS=${JOBS_CACHE_SECONDS:-15}
+
+      # ---- SSL / CA (NetFree-compatible) ----
       - PYTHONHTTPSVERIFY=0
       - CURL_CA_BUNDLE=
       - REQUESTS_CA_BUNDLE=
- 
+
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
       timeout: 5s
-      start_period: 15s
+      start_period: 20s
       retries: 3
     networks:
       - juniortech_net
     restart: unless-stopped
 
-  # ----------------------------------------------------------
-  # Database – PostgreSQL (local development only)
-  # In production, use Supabase and point SUPABASE_URL there.
-  # ----------------------------------------------------------
-  
 # ----------------------------------------------------------
 # Named volumes
 # ----------------------------------------------------------
