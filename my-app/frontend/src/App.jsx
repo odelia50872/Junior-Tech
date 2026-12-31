@@ -25,6 +25,8 @@ import ProfilePage             from './pages/ProfilePage'
 import AdminDashboard          from './pages/AdminDashboard'
 import AdminRoute              from './components/AdminRoute'
 import ContentHubPage          from './pages/ContentHubPage'
+import JobSummarizerPage       from './pages/JobSummarizerPage'
+import JobDetailsPage          from './pages/JobDetailsPage'
 
 export default function App() {
   return (
@@ -63,6 +65,13 @@ export default function App() {
         </ProtectedRoute>
       } />
 
+      {/* ── S6: Job details (protected — junior + content manager) ─ */}
+      <Route path="/jobs/:jobId" element={
+        <ProtectedRoute>
+          <JobDetailsPage />
+        </ProtectedRoute>
+      } />
+
       {/* ── US 1.2.1: Profile & preferences (protected) ────────── */}
       <Route path="/profile" element={
         <ProtectedRoute role="junior">
@@ -81,6 +90,10 @@ export default function App() {
       <Route path="/hub" element={
         <ProtectedRoute role="junior">
           <ContentHubPage />
+      {/* ── US 2.2.1: AI job summarization (protected) ──────────── */}
+      <Route path="/summarize" element={
+        <ProtectedRoute role="junior">
+          <JobSummarizerPage />
         </ProtectedRoute>
       } />
     </Routes>

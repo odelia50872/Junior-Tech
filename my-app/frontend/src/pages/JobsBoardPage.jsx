@@ -3,36 +3,30 @@
  *
  * Integrates: JobFilters, JobCard, pagination, result count, empty state.
  *
- * DATA SWAP GUIDE — when GET /api/jobs is ready:
- *   1. Remove the `mockJobs` import and the `const [allJobs]` line.
- *   2. Add a useEffect that calls GET /api/jobs (optionally with query params)
- *      and sets `allJobs` state from the response.
- *   3. No other changes needed — useJobFilters receives allJobs as an arg.
+ * Data: one page at a time from GET /api/jobs, see hooks/useJobFilters.js.
  */
 
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { mockJobs }     from '../data/mockJobs'
-import useJobFilters, { JOBS_PER_PAGE } from '../hooks/useJobFilters'
+import useJobFilters    from '../hooks/useJobFilters'
 import JobFilters       from '../components/JobFilters'
 import JobCard          from '../components/JobCard'
+import Pagination       from '../components/Pagination'
 import './JobsBoardPage.css'
 
 export default function JobsBoardPage() {
-  // ── Data source (swap this for an API fetch later) ────────
-  const allJobs = mockJobs
-
-  // ── Filtering + pagination state ──────────────────────────
   const {
     filters,
     setFilters,
     resetFilters,
     page,
     setPage,
-    paginatedJobs,
-    totalMatches,
+    jobs,
+    total,
     totalPages,
-  } = useJobFilters(allJobs)
+    loading,
+    error,
+  } = useJobFilters()
 
   const navigate = useNavigate()
 
@@ -65,12 +59,18 @@ export default function JobsBoardPage() {
         onReset={resetFilters}
       />
 
+      {loading && <p className="jobs-board__count">טוען משרות...</p>}
+      {!loading && error && (
+        <p className="jobs-board__count" role="alert">{error}</p>
+      )}
+
+      {!loading && !error && (<>
       {/* ── Result count ───────────────────────────────────── */}
       <p className="jobs-board__count">
-        {totalMatches === 0
+        {total === 0
           ? 'לא נמצאו משרות'
-          : `נמצאו ${totalMatches} משרות`}
-        {totalMatches > 0 && (
+          : `נמצאו ${total} משרות`}
+        {total > 0 && (
           <span className="jobs-board__page-info">
             {' '}— עמוד {page} מתוך {totalPages}
           </span>
@@ -78,20 +78,19 @@ export default function JobsBoardPage() {
       </p>
 
       {/* ── Job grid / empty state ──────────────────────────── */}
-      {paginatedJobs.length === 0 ? (
+      {jobs.length === 0 ? (
         <EmptyState onReset={resetFilters} />
       ) : (
         <div className="jobs-board__grid">
-          {paginatedJobs.map(job => (
+          {jobs.map(job => (
             <JobCard key={job.id} job={job} />
           ))}
         </div>
       )}
 
       {/* ── Pagination ─────────────────────────────────────── */}
-      {totalPages > 1 && (
-        <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
-      )}
+      <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+      </>)}
 
     </div>
   )
@@ -111,43 +110,5 @@ function EmptyState({ onReset }) {
         איפוס מסננים
       </button>
     </div>
-  )
-}
-
-/** Numeric page buttons. */
-function Pagination({ page, totalPages, onPageChange }) {
-  const pages = Array.from({ length: totalPages }, (_, i) => i + 1)
-
-  return (
-    <nav className="jobs-board__pagination" aria-label="ניווט עמודים">
-      <button
-        className="pagination__btn"
-        onClick={() => onPageChange(page - 1)}
-        disabled={page === 1}
-        aria-label="עמוד קודם"
-      >
-        ›
-      </button>
-
-      {pages.map(p => (
-        <button
-          key={p}
-          className={`pagination__btn ${p === page ? 'pagination__btn--active' : ''}`}
-          onClick={() => onPageChange(p)}
-          aria-current={p === page ? 'page' : undefined}
-        >
-          {p}
-        </button>
-      ))}
-
-      <button
-        className="pagination__btn"
-        onClick={() => onPageChange(page + 1)}
-        disabled={page === totalPages}
-        aria-label="עמוד הבא"
-      >
-        ‹
-      </button>
-    </nav>
   )
 }

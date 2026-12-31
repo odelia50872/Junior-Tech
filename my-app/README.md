@@ -107,6 +107,66 @@ Key variables:
 | `NODE_ENV`           | `development` or `production`             |
 | `VITE_API_URL`       | Backend URL consumed by the frontend      |
 
+### Automated job scraping (scheduled job)
+
+The backend scrapes junior-friendly jobs from public external sources once a day
+(`JOB_SCRAPE_CRON`, default 06:00 UTC), classifies each posting into the fields the
+board already uses (domain, scope/category, experience level, technologies) and
+upserts it into the `jobs` table. `source_url` is the dedupe key, so re-running the
+job never duplicates rows. A source that is down (network error, timeout, changed
+response shape, HTTP 403/429) is logged and skipped; the other sources still run.
+
+Sources live in `backend/services/job_scraper.py` — each one is a small class with a
+`name`, a `url` (+ optional query params) and a `parse(payload)` method; registering it in
+`SOURCES` is enough to schedule it. `JOB_SCRAPE_SOURCES` selects which of them run.
+
+Current sources (both are public JSON endpoints the sites' own front ends call; no account,
+API key or headless browser is needed):
+
+| Source      | Endpoint                                                                |
+|-------------|-------------------------------------------------------------------------|
+| `hiremetech`| `GET https://hiremetech.com/api/jobs/search?title=junior`               |
+| `hiringcafe`| `GET https://hiringcafe.com/api/classic-search/initial-results?query=junior` |
+
+Notes: hiremetech hides the employer name from anonymous API callers, so masked postings are
+stored under a single confidential-company row; hiringcafe's apply link is their redirect
+route, and the posting's stable object id is used as the dedupe key. hiremetech postings also
+carry the original requirements text, which is stored as-is.
+
+Before the first run, apply `backend/migrations/add_jobs_source_columns.sql` once in
+the Supabase SQL editor (adds the `source`, `source_url`, `experience_level`,
+`technologies` and `category` columns, the `hiremetech`/`hiringcafe` values to the
+`job_source` enum, every classifier value — including `design` — to the `job_domain`
+enum, and the `jobs_source_url_key` UNIQUE constraint used for dedupe).
+
+Run the job manually (fetch + classify + store):
+
+```bash
+docker exec juniortech_backend python scripts/run_job_scraper.py
+```
+
+Dry-run — fetches and classifies but writes nothing (also a safe connectivity check):
+
+```bash
+docker exec juniortech_backend python scripts/run_job_scraper.py --dry-run
+```
+
+Scraper settings:
+
+| Variable                      | Description                                        |
+|-------------------------------|----------------------------------------------------|
+| `JOB_SCRAPE_CRON`             | UTC cron schedule; `off` disables the scheduler     |
+| `JOB_SCRAPE_SOURCES`          | Comma-separated source names; empty = all sources   |
+| `JOB_SCRAPE_TIMEOUT_SECONDS`  | Read timeout per external source                    |
+| `JOB_SCRAPE_JUNIOR_ONLY`      | `true` keeps only junior/intern postings (default)  |
+
+Unit tests (offline, include an unavailable-source scenario):
+
+```bash
+docker exec juniortech_backend python test_job_scraper.py
+```
+
+
 ---
 
 ## Running with Docker

@@ -1,10 +1,22 @@
 /* ── ApplicationsTracker.css ─────────────────────────────────── */
 
+/* Box-sizing reset scoped to the tracker subtree.
+   No global reset exists in this project (no index.css), so without
+   this the page's 2rem padding is added ON TOP of max-width and the
+   page overflows horizontally (leftwards, because of RTL). */
+.tracker-page,
+.tracker-page *,
+.tracker-page *::before,
+.tracker-page *::after {
+  box-sizing: border-box;
+}
+
 .tracker-page {
   font-family: sans-serif;
   padding: 2rem;
   direction: rtl;
-  max-width: 960px;
+  width: 100%;
+  max-width: 1080px;
   margin: 0 auto;
 }
 
@@ -96,14 +108,31 @@
 /* ── Table ───────────────────────────────────────────────────── */
 
 .tracker-table-wrap {
-  overflow-x: auto;
+  overflow-x: hidden;
+  width: 100%;
+  max-width: 100%;
 }
 
 .tracker-table {
   width: 100%;
-  border-collapse: collapse;
+  max-width: 100%;
+  table-layout: fixed;
+  /* separate (with spacing 0) instead of collapse: collapsed borders
+     straddle the table edge by half a border width on each side, which
+     is exactly the few-px scrollWidth overflow we saw on the wrap. */
+  border-collapse: separate;
+  border-spacing: 0;
   background: #fff;
 }
+
+/* Balanced column widths so everything fits a normal desktop viewport
+   without horizontal scrolling: notes gets the remaining space.
+   With table-layout: fixed the widths are taken from the th cells. */
+.tracker-table th:nth-child(1) { width: 18%; }
+.tracker-table th:nth-child(2) { width: 15%; }
+.tracker-table th:nth-child(3) { width: 12%; }
+.tracker-table th:nth-child(4) { width: 15%; }
+/* 5th column (notes) takes the remaining ~40% */
 
 .tracker-table th {
   text-align: right;
@@ -120,6 +149,7 @@
   vertical-align: top;
   font-size: 0.9rem;
   color: #374151;
+  overflow-wrap: anywhere;
 }
 
 .tracker-row-saving {
@@ -142,6 +172,8 @@
 /* ── Inline editors ──────────────────────────────────────────── */
 
 .tracker-status-select {
+  width: 100%;
+  max-width: 100%;
   padding: 0.35rem 0.5rem;
   border-radius: 6px;
   border: 1px solid #d1d5db;
@@ -151,8 +183,10 @@
 }
 
 .tracker-notes {
+  display: block;
   width: 100%;
-  min-width: 14rem;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 0.4rem 0.5rem;
   border-radius: 6px;
   border: 1px solid #d1d5db;

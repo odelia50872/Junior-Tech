@@ -1,0 +1,280 @@
+/* ── JobSummarizerPage.css ───────────────────────────────────── */
+
+.summarizer-page {
+  font-family: sans-serif;
+  direction: rtl;
+  padding: 2rem;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+/* ── Header ────────────────────────────────────────────────── */
+.summarizer-header {
+  margin-bottom: 1rem;
+}
+
+.summarizer-header__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.summarizer-title {
+  font-size: 1.8rem;
+  color: #1e3a5f;
+  margin: 0;
+}
+
+.summarizer-back-btn {
+  padding: 0.4rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: #374151;
+  direction: ltr;
+}
+
+.summarizer-back-btn:hover {
+  background: #f3f4f6;
+}
+
+.summarizer-subtitle {
+  color: #6b7280;
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.summarizer-divider {
+  margin: 1.25rem 0 1.5rem;
+  border-color: #e5e7eb;
+}
+
+/* ── Input form ────────────────────────────────────────────── */
+.summarizer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.summarizer-form__label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #374151;
+}
+
+.summarizer-form__input-row {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.summarizer-form__input {
+  flex: 1;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  direction: ltr;
+  background: #ffffff;
+  color: #111827;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease;
+}
+
+.summarizer-form__input::placeholder {
+  color: #9ca3af;
+}
+
+.summarizer-form__input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.summarizer-form__input--error {
+  border-color: #dc2626;
+}
+
+.summarizer-form__input--error:focus {
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+}
+
+.summarizer-form__submit {
+  padding: 0.6rem 1.4rem;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+  flex-shrink: 0;
+}
+
+.summarizer-form__submit:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.summarizer-form__submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.summarizer-form__validation-error {
+  font-size: 0.82rem;
+  color: #dc2626;
+  font-weight: 500;
+  margin: 0;
+}
+
+/* ── Loading state ─────────────────────────────────────────── */
+.summarizer-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.95rem;
+  color: #6b7280;
+  padding: 1rem 0;
+}
+
+.summarizer-spinner {
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid #d1d5db;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Error banner ──────────────────────────────────────────── */
+.summarizer-error {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+  border-radius: 10px;
+  padding: 0.85rem 1.1rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+  margin-bottom: 1rem;
+}
+
+/* ── Result card ───────────────────────────────────────────── */
+.summarizer-result {
+  background: #f4f7ff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 1.5rem 1.75rem;
+}
+
+/* ── Title — content direction follows first strong character ── */
+.summarizer-result__title {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: #1e3a5f;
+  margin: 0 0 0.25rem;
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
+.summarizer-result__company-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  font-size: 0.9rem;
+  color: #374151;
+  margin-bottom: 1rem;
+}
+
+.summarizer-result__company-row span {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+/* ── Section divider within result ────────────────────────── */
+.summarizer-result__divider {
+  margin: 1rem 0;
+  border-color: #e5e7eb;
+}
+
+/* ── Section heading inside result ────────────────────────── */
+.summarizer-result__section-heading {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #1e3a5f;
+  margin: 0 0 0.4rem;
+  padding-right: 0.55rem;
+  border-right: 3px solid #2563eb;
+}
+
+/* ── Description summary ───────────────────────────────────── */
+.summarizer-result__summary {
+  font-size: 0.93rem;
+  color: #374151;
+  line-height: 1.6;
+  margin: 0 0 1rem;
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
+/* ── Requirements list ─────────────────────────────────────── */
+.summarizer-result__list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.summarizer-result__list li {
+  font-size: 0.9rem;
+  color: #374151;
+  padding-right: 1.1rem;
+  position: relative;
+}
+
+.summarizer-result__list li::before {
+  content: '✓';
+  position: absolute;
+  right: 0;
+  color: #2563eb;
+  font-weight: 700;
+}
+
+/* The inner span carries dir="auto" so bidi runs (C++, .NET, "2 years")
+   resolve against the span's own base direction, not the RTL list item. */
+.summarizer-result__list li > span {
+  unicode-bidi: isolate;
+  text-align: start;
+}
+
+/* ── Metadata chips (deadline, salary, etc.) ───────────────── */
+.summarizer-result__meta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.summarizer-result__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  font-size: 0.82rem;
+  color: #374151;
+}
