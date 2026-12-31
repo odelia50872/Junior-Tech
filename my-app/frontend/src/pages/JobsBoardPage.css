@@ -69,8 +69,14 @@
 .jobs-board__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-items: stretch;
   gap: 1rem;
   margin-bottom: 1.5rem;
+}
+
+.jobs-board__grid > * {
+  display: flex;
+  flex-direction: column;
 }
 
 /* ── Empty state ───────────────────────────────────────────── */

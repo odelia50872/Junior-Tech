@@ -10,12 +10,14 @@ JuniorTech centralizes junior-friendly job listings, a personal application trac
 
 - [Overview](#overview)
 - [Architecture](#architecture)
-- [Prerequisites](#prerequisites)
-- [Getting Started](#getting-started)
+- [Deployment & Clean Setup](#deployment--clean-setup)
 - [Environment Variables](#environment-variables)
 - [Running with Docker](#running-with-docker)
+- [Automated Job Scraping](#automated-job-scraping)
+- [Rate Limiting](#rate-limiting)
 - [Services](#services)
 - [Project Structure](#project-structure)
+- [Git Workflow](#git-workflow)
 
 ---
 
@@ -41,131 +43,177 @@ JuniorTech centralizes junior-friendly job listings, a personal application trac
 ```
 my-app/
 ├── frontend/        # React SPA (Vite)
-├── backend/         # Node.js / Express REST API
+├── backend/         # FastAPI (Python 3.11)
 ├── docker-compose.yml
 ├── .env             # local secrets (never committed)
-└── .env.example     # variable names with no real values
+└── .env.example     # variable names with safe defaults
 ```
 
 The backend exposes a REST API consumed by the frontend. Both services run in Docker containers and communicate over an internal Docker network. PostgreSQL is provided externally via Supabase.
 
 ---
 
-## Prerequisites
+## Deployment & Clean Setup
 
-- [Docker](https://www.docker.com/) and Docker Compose v2
-- A [Supabase](https://supabase.com/) project (PostgreSQL)
-- A [Google Gemini API key](https://ai.google.dev/)
-- Node.js 20+ (for local development without Docker)
+This section covers everything needed to run JuniorTech from scratch on any machine — no prior state assumed.
 
----
+### Prerequisites
 
-## Getting Started
+| Tool | Version | Notes |
+|---|---|---|
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | 4.x + | Includes Docker Compose v2 |
+| [Supabase](https://supabase.com/) project | — | Provides PostgreSQL + Auth |
+| [Google Gemini API key](https://ai.google.dev/) | — | Required for AI summarization and interview simulation |
 
-1. **Clone the repository**
+### 1. Clone and configure
 
 ```bash
 git clone <repo-url>
 cd my-app
-```
-
-2. **Create your environment file**
-
-```bash
 cp .env.example .env
-# Fill in real values in .env — never commit this file
 ```
 
-3. **Start all services**
+Open `.env` and fill in every value that still contains a placeholder (`xxxx`, `your_…`, `replace_…`). The required keys are:
+
+| Variable | Where to find it |
+|---|---|
+| `SUPABASE_URL` | Supabase Dashboard → Settings → API → Project URL |
+| `SUPABASE_KEY` | Supabase Dashboard → Settings → API → `anon` public key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase Dashboard → Settings → API → `service_role` key |
+| `DATABASE_URL` | Supabase Dashboard → Settings → Database → Connection string |
+| `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/app/apikey) |
+| `JWT_SECRET` | Generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `VITE_SUPABASE_URL` | Same as `SUPABASE_URL` |
+| `VITE_SUPABASE_ANON_KEY` | Same as `SUPABASE_KEY` |
+
+### 2. Run database migrations
+
+Run the following SQL files **once** in your Supabase project (Dashboard → SQL Editor → New Query → paste & Run), **in this order**:
+
+| Order | File | What it does |
+|---|---|---|
+| 1 | `backend/migrations/add_jobs_source_columns.sql` | Adds scraper columns, source/domain enum values, and the `source_url` UNIQUE constraint for deduplication |
+| 2 | `backend/migrations/add_jobs_category.sql` | Adds the `category` column if not already present |
+| 3 | `backend/migrations/add_search_indexes.sql` | Performance indexes for the jobs board |
+| 4 | `backend/migrations/add_response_rate_job.sql` | Schema for company response-rate tracking |
+| 5 | `backend/migrations/seed_response_rate_demo.sql` | Optional demo data for response-rate stats |
+
+> **Note on `add_jobs_source_columns.sql`:** The two `ALTER TYPE … ADD VALUE` statements cannot run inside a transaction block on some Postgres versions. If the SQL editor reports an error about that, run those two lines first on their own, then run the rest of the file.
+
+### 3. Start the application
 
 ```bash
 docker compose up --build
 ```
 
-4. **Access the app**
+Docker pulls base images, installs all dependencies, and starts both services. First build takes 2–4 minutes; subsequent starts are faster.
 
-| Service   | URL                    |
-|-----------|------------------------|
-| Frontend  | http://localhost:5173  |
-| Backend   | http://localhost:3000  |
+### 4. Verify everything is running
+
+| Check | URL | Expected response |
+|---|---|---|
+| Backend health | http://localhost:8001/health | `{"status": "ok"}` (HTTP 200) |
+| Frontend | http://localhost:5173 | JuniorTech landing page loads |
+
+```bash
+# Quick health check from the terminal
+curl http://localhost:8001/health
+```
+
+If the backend is still starting, the frontend container waits (it has a `depends_on: service_healthy` condition).
+
+### 5. Useful commands
+
+```bash
+# Start in the background
+docker compose up -d --build
+
+# View all logs (follow)
+docker compose logs -f
+
+# View only backend logs
+docker compose logs -f backend
+
+# Stop all services
+docker compose down
+
+# Rebuild after code changes
+docker compose up --build
+
+# Run the job scraper manually (fetch + classify + store)
+docker exec juniortech_backend python scripts/run_job_scraper.py
+
+# Dry-run the scraper — fetches and classifies but writes nothing
+docker exec juniortech_backend python scripts/run_job_scraper.py --dry-run
+
+# Run backend unit tests
+docker exec juniortech_backend python test_job_scraper.py
+docker exec juniortech_backend python test_rate_limiting.py
+```
 
 ---
 
 ## Environment Variables
 
-See [`.env.example`](.env.example) for all required variable names.
+See [`.env.example`](.env.example) for all variables with defaults and inline comments.
 
-Key variables:
+### Supabase
 
-| Variable             | Description                               |
-|----------------------|-------------------------------------------|
-| `DATABASE_URL`       | Full PostgreSQL connection string         |
-| `SUPABASE_URL`       | Supabase project URL                      |
-| `SUPABASE_ANON_KEY`  | Supabase anonymous public key             |
-| `GEMINI_API_KEY`     | Google Gemini API key                     |
-| `JWT_SECRET`         | Secret used to sign JWT tokens            |
-| `NODE_ENV`           | `development` or `production`             |
-| `VITE_API_URL`       | Backend URL consumed by the frontend      |
+| Variable | Description |
+|---|---|
+| `SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_KEY` | `anon` public key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role key (backend only, never sent to browser) |
+| `DATABASE_URL` | Full PostgreSQL connection string |
 
-### Automated job scraping (scheduled job)
+### Auth
 
-The backend scrapes junior-friendly jobs from public external sources once a day
-(`JOB_SCRAPE_CRON`, default 06:00 UTC), classifies each posting into the fields the
-board already uses (domain, scope/category, experience level, technologies) and
-upserts it into the `jobs` table. `source_url` is the dedupe key, so re-running the
-job never duplicates rows. A source that is down (network error, timeout, changed
-response shape, HTTP 403/429) is logged and skipped; the other sources still run.
+| Variable | Default | Description |
+|---|---|---|
+| `JWT_SECRET` | — | Long random string; required — backend refuses to start without it |
+| `JWT_EXPIRES_IN` | `7d` | Token lifetime: number + unit (`d`, `h`, `m`) |
 
-Sources live in `backend/services/job_scraper.py` — each one is a small class with a
-`name`, a `url` (+ optional query params) and a `parse(payload)` method; registering it in
-`SOURCES` is enough to schedule it. `JOB_SCRAPE_SOURCES` selects which of them run.
+### AI
 
-Current sources (both are public JSON endpoints the sites' own front ends call; no account,
-API key or headless browser is needed):
+| Variable | Description |
+|---|---|
+| `GEMINI_API_KEY` | Google Gemini API key |
 
-| Source      | Endpoint                                                                |
-|-------------|-------------------------------------------------------------------------|
-| `hiremetech`| `GET https://hiremetech.com/api/jobs/search?title=junior`               |
-| `hiringcafe`| `GET https://hiringcafe.com/api/classic-search/initial-results?query=junior` |
+### Scheduled jobs
 
-Notes: hiremetech hides the employer name from anonymous API callers, so masked postings are
-stored under a single confidential-company row; hiringcafe's apply link is their redirect
-route, and the posting's stable object id is used as the dedupe key. hiremetech postings also
-carry the original requirements text, which is stored as-is.
+| Variable | Default | Description |
+|---|---|---|
+| `JOB_SCRAPE_CRON` | `0 6 * * *` | UTC cron schedule; `off` disables the scheduler |
+| `JOB_SCRAPE_SOURCES` | `hiremetech,hiringcafe` | Comma-separated source names; empty = all |
+| `JOB_SCRAPE_TIMEOUT_SECONDS` | `20` | Per-request read timeout per external source |
+| `JOB_SCRAPE_JUNIOR_ONLY` | `true` | Keep only junior/intern postings |
+| `RESPONSE_RATE_CRON` | `0 7 * * *` | UTC cron for response-rate computation |
 
-Before the first run, apply `backend/migrations/add_jobs_source_columns.sql` once in
-the Supabase SQL editor (adds the `source`, `source_url`, `experience_level`,
-`technologies` and `category` columns, the `hiremetech`/`hiringcafe` values to the
-`job_source` enum, every classifier value — including `design` — to the `job_domain`
-enum, and the `jobs_source_url_key` UNIQUE constraint used for dedupe).
+### Rate limiting
 
-Run the job manually (fetch + classify + store):
+| Variable | Default | Description |
+|---|---|---|
+| `RATE_LIMIT_ENABLED` | `true` | Set `false` to disable entirely (e.g. local dev) |
+| `RATE_LIMIT_AI_PER_MINUTE` | `5` | AI endpoint: requests per minute per user |
+| `RATE_LIMIT_AI_PER_HOUR` | `20` | AI endpoint: requests per hour per user |
+| `RATE_LIMIT_AI_PER_DAY` | `50` | AI endpoint: requests per day per user |
+| `RATE_LIMIT_API_PER_MINUTE` | `60` | General API: requests per minute per user |
+| `RATE_LIMIT_API_PER_HOUR` | `500` | General API: requests per hour per user |
 
-```bash
-docker exec juniortech_backend python scripts/run_job_scraper.py
-```
+### Performance
 
-Dry-run — fetches and classifies but writes nothing (also a safe connectivity check):
+| Variable | Default | Description |
+|---|---|---|
+| `API_CONCURRENCY` | `100` | Requests that may wait for Supabase simultaneously |
+| `JOBS_CACHE_SECONDS` | `15` | How long the jobs board page stays in memory; `0` disables cache |
 
-```bash
-docker exec juniortech_backend python scripts/run_job_scraper.py --dry-run
-```
+### Frontend (Vite)
 
-Scraper settings:
-
-| Variable                      | Description                                        |
-|-------------------------------|----------------------------------------------------|
-| `JOB_SCRAPE_CRON`             | UTC cron schedule; `off` disables the scheduler     |
-| `JOB_SCRAPE_SOURCES`          | Comma-separated source names; empty = all sources   |
-| `JOB_SCRAPE_TIMEOUT_SECONDS`  | Read timeout per external source                    |
-| `JOB_SCRAPE_JUNIOR_ONLY`      | `true` keeps only junior/intern postings (default)  |
-
-Unit tests (offline, include an unavailable-source scenario):
-
-```bash
-docker exec juniortech_backend python test_job_scraper.py
-```
-
+| Variable | Description |
+|---|---|
+| `VITE_API_URL` | Backend URL consumed by the frontend (default: `http://localhost:8001`) |
+| `VITE_SUPABASE_URL` | Same as `SUPABASE_URL` |
+| `VITE_SUPABASE_ANON_KEY` | Same as `SUPABASE_KEY` |
 
 ---
 
@@ -187,15 +235,54 @@ docker compose up --build
 
 ---
 
+## Automated Job Scraping
+
+The backend scrapes junior-friendly jobs from public external sources once a day (`JOB_SCRAPE_CRON`, default 06:00 UTC), classifies each posting, and upserts it into the `jobs` table. `source_url` is the deduplication key — re-running the job never creates duplicates.
+
+A source that fails (network error, timeout, HTTP 403/429, changed response shape) is logged and skipped; the other sources still run.
+
+Sources live in `backend/services/job_scraper.py`. Each source is a small class with a `name`, a `url`, and a `parse(payload)` method. Registering it in `SOURCES` is enough to include it in the schedule.
+
+| Source | Endpoint |
+|---|---|
+| `hiremetech` | `GET https://hiremetech.com/api/jobs/search?title=junior` |
+| `hiringcafe` | `GET https://hiringcafe.com/api/classic-search/initial-results?query=junior` |
+
+Both are public JSON endpoints — no account, API key, or headless browser needed.
+
+Before the first run, apply `backend/migrations/add_jobs_source_columns.sql` once in the Supabase SQL editor (see [Run database migrations](#2-run-database-migrations) above).
+
+---
+
+## Rate Limiting
+
+All AI endpoints and high-traffic API routes are protected by a fixed-window rate limiter (`backend/rate_limit.py`). No external service (Redis, etc.) is required — counters are kept in process memory.
+
+**Protected endpoints:**
+
+| Endpoint | Limit type |
+|---|---|
+| `POST /api/jobs/summarize` | AI limit (Gemini calls) |
+| `GET /api/jobs` | API limit |
+| `GET /api/jobs/{id}` | API limit |
+| `POST /api/applications` | API limit |
+
+**Key identification:** authenticated users are tracked by `user_id` (from the JWT). Anonymous requests are tracked by IP address (from `X-Forwarded-For` or the connection IP).
+
+**Exceeding a limit** returns `HTTP 429 Too Many Requests` with a `Retry-After` header (seconds until the window resets).
+
+`/health` and all public endpoints are not rate-limited.
+
+---
+
 ## Services
 
-| Service    | Port  | Description                                 |
-|------------|-------|---------------------------------------------|
-| `frontend` | 5173  | React / Vite dev server                     |
-| `backend`  | 3000  | Express REST API                            |
-| `db`       | 5432  | PostgreSQL (local dev only, see .env.example)|
+| Service | Port | Description |
+|---|---|---|
+| `frontend` | 5173 | React / Vite dev server |
+| `backend` | 8001 | FastAPI REST API (container port 8000) |
 
-> In production, the database is hosted on Supabase. The local `db` service is provided for offline development only.
+In production the database is hosted on Supabase.
 
 ---
 
@@ -206,20 +293,18 @@ my-app/
 ├── frontend/
 │   ├── Dockerfile
 │   ├── src/
-│   │   ├── pages/          # One file per screen (S1–S14)
+│   │   ├── pages/          # One file per screen
 │   │   ├── components/
-│   │   └── api/            # Axios/fetch wrappers
+│   │   └── api/            # Fetch wrappers
 │   └── package.json
 │
 ├── backend/
 │   ├── Dockerfile
-│   ├── src/
-│   │   ├── routes/
-│   │   ├── controllers/
-│   │   ├── services/       # Business logic, Gemini client, scraper
-│   │   ├── middleware/
-│   │   └── db/             # Migrations & schema
-│   └── package.json
+│   ├── main.py             # FastAPI app entrypoint
+│   ├── rate_limit.py       # Fixed-window rate limiter
+│   ├── migrations/         # SQL migration files (run once in Supabase)
+│   ├── scripts/            # CLI utilities (run_job_scraper.py, etc.)
+│   └── services/           # Business logic, Gemini client, scraper
 │
 ├── docker-compose.yml
 ├── .env.example
@@ -230,7 +315,7 @@ my-app/
 
 ## Git Workflow
 
-- Branch from `main` for each feature.
+- Branch from `main` for each feature/task.
 - Open a Pull Request and get at least one team-member review before merging.
 - Never commit `.env` or any file containing real secrets.
-- Run `docker compose up` locally and confirm it starts without build errors before opening a PR.
+- Run `docker compose up` locally and confirm it starts without errors before opening a PR.
