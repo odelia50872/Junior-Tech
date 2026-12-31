@@ -47,11 +47,14 @@ export default function ContentHubPage() {
       <hr className="hub-divider" />
 
       {/* Tabs */}
-      <nav className="hub-tabs">
+      <nav className="hub-tabs" role="tablist" aria-label="סוג תוכן">
         <button
           className={`hub-tab ${tab === 'articles' ? 'hub-tab--active' : ''}`}
           onClick={() => setTab('articles')}
           type="button"
+          role="tab"
+          aria-selected={tab === 'articles'}
+          aria-controls="hub-panel-articles"
         >
           📝 מאמרים
         </button>
@@ -59,12 +62,20 @@ export default function ContentHubPage() {
           className={`hub-tab ${tab === 'meetups' ? 'hub-tab--active' : ''}`}
           onClick={() => setTab('meetups')}
           type="button"
+          role="tab"
+          aria-selected={tab === 'meetups'}
+          aria-controls="hub-panel-meetups"
         >
           📅 מפגשים
         </button>
       </nav>
 
-      <div className="hub-content">
+      <div
+        id={tab === 'articles' ? 'hub-panel-articles' : 'hub-panel-meetups'}
+        role="tabpanel"
+        aria-label={tab === 'articles' ? 'מאמרים' : 'מפגשים'}
+        className="hub-content"
+      >
         {tab === 'articles' ? <ArticlesTab /> : <MeetupsTab />}
       </div>
     </div>
@@ -168,16 +179,23 @@ function ArticleCard({ article, onOpen }) {
 
 function ArticleModal({ article, onClose }) {
   const style = categoryStyle(article.topic)
+
+  useEffect(() => {
+    function handleKey(e) { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [onClose])
+
   return (
     <div className="hub-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="hub-modal" role="dialog" aria-modal="true">
+      <div className="hub-modal" role="dialog" aria-modal="true" aria-labelledby="hub-modal-title">
         <div className="hub-modal__header">
           <span className="hub-category-badge" style={{ background: style.bg, color: style.color }}>
             {article.topic || 'כללי'}
           </span>
           <button className="hub-modal__close" onClick={onClose} aria-label="סגור">✕</button>
         </div>
-        <h2 className="hub-modal__title">{article.title}</h2>
+        <h2 className="hub-modal__title" id="hub-modal-title">{article.title}</h2>
         <p className="hub-modal__date">פורסם: {formatArticleDate(article.created_at)}</p>
         <div className="hub-modal__body">{article.body || 'אין תוכן זמין.'}</div>
       </div>

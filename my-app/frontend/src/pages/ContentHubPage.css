@@ -352,3 +352,92 @@
   font-size: 0.82rem;
   cursor: pointer;
 }
+
+/* ── Focus visible ─────────────────────────────────────────── */
+.hub-back-btn:focus-visible,
+.hub-tab:focus-visible,
+.hub-reset-btn:focus-visible,
+.hub-retry-btn:focus-visible,
+.hub-modal__close:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.hub-search:focus-visible,
+.hub-select:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.hub-card:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+
+/* ── Responsive ────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .hub-page {
+    padding: 1.25rem 1rem;
+  }
+
+  .hub-title {
+    font-size: 1.4rem;
+  }
+
+  .hub-grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .hub-page {
+    padding: 1rem 0.75rem;
+  }
+
+  .hub-header__top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .hub-title {
+    font-size: 1.25rem;
+  }
+
+  .hub-tabs {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .hub-tab {
+    padding: 0.55rem 1rem;
+    font-size: 0.9rem;
+  }
+
+  .hub-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hub-search,
+  .hub-select {
+    min-width: unset;
+    width: 100%;
+  }
+
+  .hub-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hub-modal {
+    padding: 1.1rem 1.1rem;
+    max-height: 92vh;
+  }
+}
+
+@media (max-width: 375px) {
+  .hub-back-btn {
+    width: 100%;
+    text-align: center;
+  }
+}
