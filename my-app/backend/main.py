@@ -470,6 +470,224 @@ def get_jobs_preview():
     return {"jobs": result.data}
 
 
+# ── Public: Articles browse ───────────────────────────────────────────────────
+@app.get("/api/articles")
+def get_articles(search: Optional[str] = None, topic: Optional[str] = None):
+    """Public endpoint — returns article content_items, optionally filtered."""
+    try:
+        query = supabase.table("content_items").select("*").eq("type", "article")
+        if topic:
+            query = query.eq("topic", topic)
+        result = query.order("created_at", desc=True).execute()
+        items = result.data or []
+        if search:
+            s = search.lower()
+            items = [a for a in items if
+                     s in (a.get("title") or "").lower() or
+                     s in (a.get("body")  or "").lower()]
+        return {"articles": items}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Public: Meetups browse ────────────────────────────────────────────────────
+@app.get("/api/meetups")
+def get_meetups(search: Optional[str] = None, upcoming_only: bool = False):
+    """Public endpoint — returns meetup content_items, optionally filtered."""
+    try:
+        query = supabase.table("content_items").select("*").eq("type", "meetup")
+        result = query.order("created_at", desc=True).execute()
+        items = result.data or []
+        if upcoming_only:
+            now = datetime.now(timezone.utc).isoformat()
+            items = [m for m in items if (m.get("event_date") or "") >= now[:10]]
+        if search:
+            s = search.lower()
+            items = [m for m in items if
+                     s in (m.get("title") or "").lower() or
+                     s in (m.get("body")  or "").lower()]
+        return {"meetups": items}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ── Admin: JWT auth helper ────────────────────────────────────────────────────
+from fastapi import Header
+
+def require_admin(authorization: str = Header(default="")):
+    """
+    Decodes the Bearer token and verifies the caller has role 'admin'
+    or 'content_manager'. Raises 401/403 on failure.
+    """
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="לא מחובר")
+    token = authorization.split(" ", 1)[1]
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except Exception:
+        raise HTTPException(status_code=401, detail="טוקן לא תקין")
+    role = payload.get("role", "")
+    if role not in ("admin", "content_manager"):
+        raise HTTPException(status_code=403, detail="אין הרשאה לביצוע פעולה זו")
+    return payload
+
+# ── Admin: Jobs CRUD ──────────────────────────────────────────────────────────
+
+class JobBody(BaseModel):
+    title:        str
+    company_name: str
+    location:     Optional[str] = None
+    job_type:     Optional[str] = None
+    external_url: Optional[str] = None
+    is_active:    bool = True
+    category:     Optional[str] = None
+
+
+@app.get("/api/admin/jobs")
+def admin_list_jobs(auth=__import__('fastapi').Depends(require_admin)):
+    result = supabase.table("jobs").select("*").order("created_at", desc=True).execute()
+    return {"jobs": result.data}
+
+
+@app.post("/api/admin/jobs", status_code=201)
+def admin_create_job(body: JobBody, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        result = supabase.table("jobs").insert(body.model_dump(exclude_none=True)).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return {"job": result.data[0]}
+
+
+@app.put("/api/admin/jobs/{job_id}")
+def admin_update_job(job_id: str, body: JobBody, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        result = supabase.table("jobs").update(body.model_dump(exclude_none=True)).eq("id", job_id).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if not result.data:
+        raise HTTPException(status_code=404, detail="משרה לא נמצאה")
+    return {"job": result.data[0]}
+
+
+@app.delete("/api/admin/jobs/{job_id}", status_code=204)
+def admin_delete_job(job_id: str, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        supabase.table("jobs").delete().eq("id", job_id).execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return
+
+
+# ── Admin: Articles CRUD ──────────────────────────────────────────────────────
+# All article operations target public.content_items WHERE type = 'article'
+
+class ArticleBody(BaseModel):
+    title:      str
+    body:       Optional[str] = None
+    topic:      Optional[str] = None
+
+
+@app.get("/api/admin/articles")
+def admin_list_articles(auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        result = (supabase.table("content_items")
+                  .select("*").eq("type", "article")
+                  .order("created_at", desc=True).execute())
+        return {"articles": result.data}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/admin/articles", status_code=201)
+def admin_create_article(body: ArticleBody, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        payload = body.model_dump(exclude_none=True)
+        payload["type"] = "article"
+        payload["created_by"] = auth.get("sub")   # user id from JWT
+        result = supabase.table("content_items").insert(payload).execute()
+        return {"article": result.data[0]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/api/admin/articles/{article_id}")
+def admin_update_article(article_id: str, body: ArticleBody,
+                          auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        payload = body.model_dump(exclude_none=True)
+        payload["type"] = "article"
+        result = (supabase.table("content_items")
+                  .update(payload).eq("id", article_id).eq("type", "article").execute())
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if not result.data:
+        raise HTTPException(status_code=404, detail="מאמר לא נמצא")
+    return {"article": result.data[0]}
+
+
+@app.delete("/api/admin/articles/{article_id}", status_code=204)
+def admin_delete_article(article_id: str, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        supabase.table("content_items").delete().eq("id", article_id).eq("type", "article").execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return
+
+
+# ── Admin: Meetups CRUD ───────────────────────────────────────────────────────
+# All meetup operations target public.content_items WHERE type = 'meetup'
+
+class MeetupBody(BaseModel):
+    title:      str
+    body:       Optional[str] = None
+    topic:      Optional[str] = None
+
+
+@app.get("/api/admin/meetups")
+def admin_list_meetups(auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        result = (supabase.table("content_items")
+                  .select("*").eq("type", "meetup")
+                  .order("created_at", desc=True).execute())
+        return {"meetups": result.data}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/admin/meetups", status_code=201)
+def admin_create_meetup(body: MeetupBody, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        payload = body.model_dump(exclude_none=True)
+        payload["type"] = "meetup"
+        payload["created_by"] = auth.get("sub")   # user id from JWT
+        result = supabase.table("content_items").insert(payload).execute()
+        return {"meetup": result.data[0]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/api/admin/meetups/{meetup_id}")
+def admin_update_meetup(meetup_id: str, body: MeetupBody,
+                         auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        payload = body.model_dump(exclude_none=True)
+        payload["type"] = "meetup"
+        result = (supabase.table("content_items")
+                  .update(payload).eq("id", meetup_id).eq("type", "meetup").execute())
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    if not result.data:
+        raise HTTPException(status_code=404, detail="מפגש לא נמצא")
+    return {"meetup": result.data[0]}
+
+
+@app.delete("/api/admin/meetups/{meetup_id}", status_code=204)
+def admin_delete_meetup(meetup_id: str, auth=__import__('fastapi').Depends(require_admin)):
+    try:
+        supabase.table("content_items").delete().eq("id", meetup_id).eq("type", "meetup").execute()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return
 # ── Company response rates (daily job) ───────────────────────────────────────
 # The numbers are computed once a day inside the database
 # (services/response_rate_job.py → run_daily_response_rate_job()).

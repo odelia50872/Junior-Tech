@@ -5,12 +5,16 @@
  * Owner: Dev #2 (auth flow routing)
  */
 
+import React from 'react'
+import { useNavigate } from 'react-router-dom'
 import React, { useEffect, useState } from 'react'
 import './ContentManagerDashboard.css'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001'
 
 export default function ContentManagerDashboard() {
+  const user     = JSON.parse(localStorage.getItem('jt_user') || '{}')
+  const navigate = useNavigate()
   const user = JSON.parse(localStorage.getItem('jt_user') || '{}')
   // 'checking' | 'ok' | 'forbidden' | 'error'
   const [access, setAccess] = useState('checking')
@@ -65,9 +69,27 @@ export default function ContentManagerDashboard() {
       </div>
 
       <div className="manage-grid">
-        <ManageCard emoji="💼" title="ניהול משרות"  desc="פרסם, ערוך והסר משרות"  />
-        <ManageCard emoji="📝" title="ניהול מאמרים" desc="פרסם תכנים מקצועיים"    />
-        <ManageCard emoji="📅" title="ניהול מפגשים" desc="נהל Meetups ואירועים"   />
+        <ManageCard emoji="💼" title="ניהול משרות"  desc="פרסם, ערוך והסר משרות"  onClick={() => navigate('/admin')} />
+        <ManageCard emoji="📝" title="ניהול מאמרים" desc="פרסם תכנים מקצועיים"    onClick={() => navigate('/admin')} />
+        <ManageCard emoji="📅" title="ניהול מפגשים" desc="נהל Meetups ואירועים"   onClick={() => navigate('/admin')} />
+      </div>
+
+      <div style={{ textAlign: 'center', marginTop: '1.5rem' }}>
+        <button
+          onClick={() => navigate('/admin')}
+          style={{
+            padding: '0.65rem 2rem',
+            borderRadius: '8px',
+            border: 'none',
+            background: '#2563eb',
+            color: '#fff',
+            fontSize: '1rem',
+            fontWeight: '600',
+            cursor: 'pointer',
+          }}
+        >
+          כניסה לממשק הניהול →
+        </button>
       </div>
 
       <p className="wip-note">🚧 דף זה בפיתוח — פיצ'רים יתווספו בהמשך</p>
@@ -75,9 +97,9 @@ export default function ContentManagerDashboard() {
   )
 }
 
-function ManageCard({ emoji, title, desc }) {
+function ManageCard({ emoji, title, desc, onClick }) {
   return (
-    <div className="manage-card">
+    <div className="manage-card" onClick={onClick} style={{ cursor: 'pointer' }}>
       <span className="card-emoji">{emoji}</span>
       <span className="card-title">{title}</span>
       <span className="card-desc">{desc}</span>

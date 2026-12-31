@@ -1,0 +1,313 @@
+/* ── AdminDashboard.css ──────────────────────────────────────── */
+
+.admin-page {
+  font-family: sans-serif;
+  direction: rtl;
+  padding: 2rem;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+/* ── Header ────────────────────────────────────────────────── */
+.admin-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.admin-header__right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.admin-title {
+  font-size: 1.6rem;
+  color: #1e3a5f;
+  margin: 0;
+}
+
+.admin-role-badge {
+  background: #ede9fe;
+  color: #6b21a8;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+}
+
+.admin-header__left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.admin-username {
+  font-size: 0.875rem;
+  color: #6b7280;
+}
+
+.admin-logout-btn {
+  padding: 0.4rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: #374151;
+}
+
+.admin-logout-btn:hover { background: #f3f4f6; }
+
+.admin-divider {
+  margin: 1.25rem 0 1.5rem;
+  border-color: #e5e7eb;
+}
+
+/* ── Tabs ──────────────────────────────────────────────────── */
+.admin-tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 2px solid #e5e7eb;
+  margin-bottom: 1.5rem;
+}
+
+.admin-tab {
+  padding: 0.65rem 1.4rem;
+  border: none;
+  background: none;
+  font-size: 0.95rem;
+  color: #6b7280;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px;
+  font-weight: 500;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.admin-tab:hover { color: #1e3a5f; }
+
+.admin-tab--active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+  font-weight: 700;
+}
+
+/* ── Toolbar ───────────────────────────────────────────────── */
+.admin-toolbar {
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 1rem;
+}
+
+.admin-add-btn {
+  padding: 0.5rem 1.25rem;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.admin-add-btn:hover { background: #1d4ed8; }
+
+/* ── Toast ─────────────────────────────────────────────────── */
+.admin-toast {
+  border-radius: 10px;
+  padding: 0.65rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  margin-bottom: 1rem;
+  animation: fadeIn 0.2s ease;
+}
+
+.admin-toast--success { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+.admin-toast--error   { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Error banner ──────────────────────────────────────────── */
+.admin-error-banner {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  border-radius: 10px;
+  padding: 0.9rem 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.9rem;
+}
+
+.admin-retry-btn {
+  padding: 0.3rem 0.8rem;
+  border-radius: 6px;
+  border: 1px solid #fca5a5;
+  background: #fff;
+  color: #b91c1c;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+/* ── State messages ────────────────────────────────────────── */
+.admin-state-msg {
+  text-align: center;
+  color: #6b7280;
+  padding: 3rem 0;
+  font-size: 0.95rem;
+}
+
+/* ── Table ─────────────────────────────────────────────────── */
+.admin-table-wrap {
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid #e5e7eb;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  text-align: right;
+}
+
+.admin-table thead {
+  background: #f4f7ff;
+}
+
+.admin-table th {
+  padding: 0.75rem 1rem;
+  font-weight: 700;
+  color: #1e3a5f;
+  border-bottom: 1px solid #e5e7eb;
+  white-space: nowrap;
+}
+
+.admin-table tbody tr:hover { background: #f9fafb; }
+.admin-table tbody tr + tr { border-top: 1px solid #f3f4f6; }
+
+.admin-td {
+  padding: 0.7rem 1rem;
+  color: #374151;
+  vertical-align: middle;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-td--actions {
+  white-space: nowrap;
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+/* ── Action buttons ────────────────────────────────────────── */
+.admin-action-btn {
+  padding: 0.3rem 0.7rem;
+  border-radius: 6px;
+  border: 1px solid;
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s;
+}
+
+.admin-action-btn--edit {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.admin-action-btn--edit:hover { background: #dbeafe; }
+
+.admin-action-btn--delete {
+  border-color: #fca5a5;
+  background: #fff1f1;
+  color: #b91c1c;
+}
+
+.admin-action-btn--delete:hover { background: #fee2e2; }
+
+/* ── Status badge ──────────────────────────────────────────── */
+.admin-status-badge {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.admin-status-badge--active   { background: #dcfce7; color: #15803d; }
+.admin-status-badge--inactive { background: #f3f4f6; color: #6b7280; }
+
+/* ── Confirm dialog ────────────────────────────────────────── */
+.admin-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 1rem;
+}
+
+.admin-confirm {
+  background: #fff;
+  border-radius: 12px;
+  padding: 1.5rem 1.75rem;
+  max-width: 380px;
+  width: 100%;
+  direction: rtl;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+}
+
+.admin-confirm__msg {
+  font-size: 0.95rem;
+  color: #374151;
+  margin: 0 0 1.25rem;
+  text-align: center;
+}
+
+.admin-confirm__actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.admin-confirm__delete-btn {
+  padding: 0.5rem 1.25rem;
+  border-radius: 8px;
+  border: none;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.admin-confirm__delete-btn:hover { background: #b91c1c; }
+
+/* reuse cancel button style from AdminModal */
+.admin-modal__btn-cancel {
+  padding: 0.5rem 1.2rem;
+  border-radius: 8px;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  color: #374151;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.admin-modal__btn-cancel:hover { background: #f3f4f6; }

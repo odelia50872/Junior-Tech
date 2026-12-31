@@ -140,6 +140,7 @@ export default function JuniorDashboard() {
       <div className="feature-grid">
         <FeatureCard emoji="💼" title="לוח משרות"       desc="חפש וסנן משרות ג'וניורים" onClick={() => navigate('/jobs')} />
         <FeatureCard emoji="📋" title="טבלת המעקב"     desc="עקוב אחר המועמדויות שלך"  onClick={() => navigate('/tracker')} />
+        <FeatureCard emoji="📚" title="מאמרים ומפגשים" desc="תוכן מקצועי ואירועים"      onClick={() => navigate('/hub')} />
         <FeatureCard emoji="🤖" title="סיכום AI"        desc="סכם משרות חיצוניות"       onClick={() => navigate('/summarize')} />
         <FeatureCard emoji="🎤" title="סימולציית ראיון" desc="התאמן לפני הראיון"         />
         <FeatureCard emoji="👤" title="הפרופיל שלי"     desc="פרטים אישיים והעדפות חיפוש" onClick={() => navigate('/profile')} />
