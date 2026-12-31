@@ -132,7 +132,17 @@ export default function ApplicationsTracker() {
       <hr className="dashboard-divider" />
 
       <div className="tracker-welcome">
-        <h2 className="welcome-title">טבלת מעקב מועמדויות</h2>
+        <div className="tracker-welcome__top">
+          <h2 className="welcome-title">טבלת מעקב מועמדויות</h2>
+          <button
+            className="tracker-back-btn"
+            onClick={() => navigate('/dashboard')}
+            type="button"
+            aria-label="חזרה לדשבורד"
+          >
+            ← חזרה לדשבורד
+          </button>
+        </div>
         <p className="tracker-subtitle">
           המעקב אחר המועמדויות שלך — סנני לפי סטטוס וערכי הערות
         </p>

@@ -170,3 +170,39 @@
 
 .admin-modal__btn-save:hover:not(:disabled) { background: #1d4ed8; }
 .admin-modal__btn-save:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* ── Focus-visible outlines ────────────────────────────────── */
+.admin-modal__close:focus-visible,
+.admin-modal__btn-cancel:focus-visible,
+.admin-modal__btn-save:focus-visible,
+.admin-modal__input:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* ── Responsive: 480px ─────────────────────────────────────── */
+@media (max-width: 480px) {
+  .admin-modal {
+    max-width: 100%;
+    border-radius: 12px 12px 0 0;
+    max-height: 92vh;
+    margin-top: auto;
+  }
+
+  .admin-modal-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .admin-modal__footer {
+    flex-direction: column-reverse;
+    gap: 0.5rem;
+  }
+
+  .admin-modal__btn-cancel,
+  .admin-modal__btn-save {
+    width: 100%;
+    text-align: center;
+    min-height: 44px;
+  }
+}
