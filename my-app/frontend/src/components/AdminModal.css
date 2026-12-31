@@ -1,0 +1,170 @@
+/* ── AdminModal.css ──────────────────────────────────────────── */
+
+.admin-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 1rem;
+}
+
+.admin-modal {
+  background: #ffffff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 520px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  direction: rtl;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+  animation: modalIn 0.18s ease;
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(-12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Header ────────────────────────────────────────────────── */
+.admin-modal__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.1rem 1.4rem 0.9rem;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.admin-modal__title {
+  font-size: 1.1rem;
+  color: #1e3a5f;
+  margin: 0;
+}
+
+.admin-modal__close {
+  background: none;
+  border: none;
+  font-size: 1.1rem;
+  color: #6b7280;
+  cursor: pointer;
+  padding: 0.2rem 0.4rem;
+  border-radius: 6px;
+  line-height: 1;
+}
+
+.admin-modal__close:hover { background: #f3f4f6; }
+
+/* ── Error banner ──────────────────────────────────────────── */
+.admin-modal__error {
+  margin: 0.75rem 1.4rem 0;
+  padding: 0.6rem 0.9rem;
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  border-radius: 8px;
+  color: #b91c1c;
+  font-size: 0.875rem;
+}
+
+/* ── Body ──────────────────────────────────────────────────── */
+.admin-modal__body {
+  padding: 1rem 1.4rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.admin-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.admin-modal__label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #374151;
+}
+
+.admin-modal__req { color: #dc2626; }
+
+.admin-modal__input {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  direction: rtl;
+  background: #fff;
+  color: #111827;
+  transition: border-color 0.15s;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.admin-modal__input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37,99,235,0.15);
+}
+
+.admin-modal__input--err { border-color: #dc2626; }
+
+.admin-modal__textarea {
+  resize: vertical;
+  min-height: 72px;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.admin-modal__checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: #374151;
+  cursor: pointer;
+}
+
+.admin-modal__field-err {
+  font-size: 0.8rem;
+  color: #dc2626;
+}
+
+/* ── Footer ────────────────────────────────────────────────── */
+.admin-modal__footer {
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  padding: 0.9rem 1.4rem 1.1rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+.admin-modal__btn-cancel {
+  padding: 0.5rem 1.2rem;
+  border-radius: 8px;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  color: #374151;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.admin-modal__btn-cancel:hover { background: #f3f4f6; }
+
+.admin-modal__btn-save {
+  padding: 0.5rem 1.4rem;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.admin-modal__btn-save:hover:not(:disabled) { background: #1d4ed8; }
+.admin-modal__btn-save:disabled { opacity: 0.6; cursor: not-allowed; }

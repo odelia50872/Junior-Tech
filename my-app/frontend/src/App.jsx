@@ -22,6 +22,9 @@ import ApplicationsTracker     from './pages/ApplicationsTracker'
 import ContentManagerDashboard from './pages/ContentManagerDashboard'
 import JobsBoardPage           from './pages/JobsBoardPage'
 import ProfilePage             from './pages/ProfilePage'
+import AdminDashboard          from './pages/AdminDashboard'
+import AdminRoute              from './components/AdminRoute'
+import ContentHubPage          from './pages/ContentHubPage'
 
 export default function App() {
   return (
@@ -64,6 +67,20 @@ export default function App() {
       <Route path="/profile" element={
         <ProtectedRoute role="junior">
           <ProfilePage />
+        </ProtectedRoute>
+      } />
+
+      {/* ── US 5.2.1: Admin dashboard (content_manager / admin) ── */}
+      <Route path="/admin" element={
+        <AdminRoute>
+          <AdminDashboard />
+        </AdminRoute>
+      } />
+
+      {/* ── US 5.1.1: Content hub — articles & meetups ──────────── */}
+      <Route path="/hub" element={
+        <ProtectedRoute role="junior">
+          <ContentHubPage />
         </ProtectedRoute>
       } />
     </Routes>
