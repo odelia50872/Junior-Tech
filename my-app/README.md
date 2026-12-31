@@ -117,12 +117,27 @@ job never duplicates rows. A source that is down (network error, timeout, change
 response shape, HTTP 403/429) is logged and skipped; the other sources still run.
 
 Sources live in `backend/services/job_scraper.py` — each one is a small class with a
-`name`, a `url` and a `parse(payload)` method; registering it in `SOURCES` is enough
-to schedule it. `JOB_SCRAPE_SOURCES` selects which of them run.
+`name`, a `url` (+ optional query params) and a `parse(payload)` method; registering it in
+`SOURCES` is enough to schedule it. `JOB_SCRAPE_SOURCES` selects which of them run.
+
+Current sources (both are public JSON endpoints the sites' own front ends call; no account,
+API key or headless browser is needed):
+
+| Source      | Endpoint                                                                |
+|-------------|-------------------------------------------------------------------------|
+| `hiremetech`| `GET https://hiremetech.com/api/jobs/search?title=junior`               |
+| `hiringcafe`| `GET https://hiringcafe.com/api/classic-search/initial-results?query=junior` |
+
+Notes: hiremetech hides the employer name from anonymous API callers, so masked postings are
+stored under a single confidential-company row; hiringcafe's apply link is their redirect
+route, and the posting's stable object id is used as the dedupe key. hiremetech postings also
+carry the original requirements text, which is stored as-is.
 
 Before the first run, apply `backend/migrations/add_jobs_source_columns.sql` once in
-the Supabase SQL editor (adds `source`, `source_url`, `experience_level`,
-`technologies` and the unique index used for dedupe).
+the Supabase SQL editor (adds the `source`, `source_url`, `experience_level`,
+`technologies` and `category` columns, the `hiremetech`/`hiringcafe` values to the
+`job_source` enum, every classifier value — including `design` — to the `job_domain`
+enum, and the `jobs_source_url_key` UNIQUE constraint used for dedupe).
 
 Run the job manually (fetch + classify + store):
 
