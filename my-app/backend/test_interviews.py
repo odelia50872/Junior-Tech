@@ -232,6 +232,12 @@ def _feedback_body(**overrides):
 
 class TestInterviewEndpoints(unittest.TestCase):
 
+    def setUp(self):
+        # Reset rate-limit counters before every test so quota never bleeds
+        # between tests.  Uses the same helper as test_rate_limiting.py.
+        import rate_limit as _rl
+        _rl._reset_store_for_tests()
+
     def tearDown(self):
         _sb.table.side_effect = None
         _sb.table.return_value = MagicMock()
@@ -835,6 +841,52 @@ class TestInterviewEndpoints(unittest.TestCase):
 
         self.assertEqual(res.status_code, 502, res.text)
         print("PASS  service: LLMError(timeout/no status) → 502")
+
+    # =========================================================================
+    # AI rate limiting
+    # =========================================================================
+
+    def test_ai_rate_limit_returns_429_after_quota_exhausted(self):
+        """
+        After RATE_LIMIT_AI_PER_MINUTE requests, the next one must return 429.
+        Uses POST /api/interviews/general/start (zero DB calls needed).
+        The rate-limit window is reset in setUp so this test is fully isolated.
+        """
+        import os
+        import rate_limit as _rl
+
+        # Drop the per-minute AI quota to 2 for this test only.
+        original_windows = _rl.AI_LIMIT.windows
+        from rate_limit import LimitConfig, WindowConfig
+        low_limit = LimitConfig(windows=[
+            WindowConfig(seconds=60, max_requests=2),
+        ])
+
+        with patch.object(_rl, "AI_LIMIT", low_limit):
+            _rl._reset_store_for_tests()
+
+            with patch(
+                "services.interview_simulator.call_gemini",
+                return_value=_questions_json(),
+            ):
+                for _ in range(2):
+                    res = client.post(
+                        "/api/interviews/general/start",
+                        json={"domain": "Backend"},
+                        headers=_headers(),
+                    )
+                    self.assertEqual(res.status_code, 200, res.text)
+
+                # Third request must be blocked.
+                res = client.post(
+                    "/api/interviews/general/start",
+                    json={"domain": "Backend"},
+                    headers=_headers(),
+                )
+
+        self.assertEqual(res.status_code, 429, res.text)
+        self.assertIn("Retry-After", res.headers)
+        print("PASS  rate limit: AI quota exhausted → 429 with Retry-After header")
 
 
 # ---------------------------------------------------------------------------

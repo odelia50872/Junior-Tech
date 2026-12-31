@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Literal, get_args
 import os
+import json
 import threading
 import time
 import uuid
@@ -1511,6 +1512,7 @@ def _fetch_authorised_application(
 def start_tailored_interview(
     body: TailoredStartRequest,
     current_user_id: str = Depends(get_current_user_id),
+    _rl: None = Depends(ai_rate_limit),
 ):
     """
     US 4.1.1 — Start a tailored mock interview for an application that has
@@ -1593,6 +1595,7 @@ def start_tailored_interview(
 def start_general_interview(
     body: GeneralStartRequest,
     current_user_id: str = Depends(get_current_user_id),
+    _rl: None = Depends(ai_rate_limit),
 ):
     """
     US 4.1.2 — Start a general mock interview for a given domain.
@@ -1618,6 +1621,7 @@ def start_general_interview(
 def submit_interview_feedback(
     body: FeedbackRequest,
     current_user_id: str = Depends(get_current_user_id),
+    _rl: None = Depends(ai_rate_limit),
 ):
     """
     Generate AI feedback for a completed mock interview session.
@@ -1647,8 +1651,7 @@ def submit_interview_feedback(
             raise HTTPException(status_code=502, detail=str(e))
 
         # Persist feedback JSON to applications.interview_feedback.
-        import json as _json
-        feedback_json = _json.dumps(feedback.model_dump(), ensure_ascii=False)
+        feedback_json = json.dumps(feedback.model_dump(), ensure_ascii=False)
         try:
             supabase.table("applications").update(
                 {"interview_feedback": feedback_json}
