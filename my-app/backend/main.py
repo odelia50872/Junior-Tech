@@ -28,6 +28,10 @@ from services.job_extractor import (
     ParseError,
     ValidationError,
 )
+from services.job_scraper import (
+    start_job_scraper_scheduler,
+    stop_job_scraper_scheduler,
+)
 from services.response_rate_job import (
     MIN_APPLICATIONS_FOR_STATS,
     start_response_rate_scheduler,
@@ -475,11 +479,13 @@ def get_jobs_preview():
 @app.on_event("startup")
 def _start_scheduled_jobs():
     start_response_rate_scheduler(supabase)
+    start_job_scraper_scheduler(supabase)
 
 
 @app.on_event("shutdown")
 def _stop_scheduled_jobs():
     stop_response_rate_scheduler()
+    stop_job_scraper_scheduler()
 
 
 def _company_rate_row(row: dict) -> dict:
