@@ -1022,7 +1022,7 @@ def list_applications(
             supabase.table("applications")
             .select(
                 "id, job_id, company_id, job_title, applied_at, status, "
-                "personal_notes, created_at, companies(name)",
+                "personal_notes, created_at, interview_feedback, companies(name)",
                 count="exact",
             )
             .eq("user_id", user_id)
@@ -1131,7 +1131,7 @@ def patch_application(
         supabase.table("applications").update(patch).eq("id", application_id).execute()
         result = (
             supabase.table("applications")
-            .select("id, user_id, job_id, job_title, applied_at, status, personal_notes, created_at")
+            .select("id, user_id, job_id, job_title, applied_at, status, personal_notes, created_at, interview_feedback")
             .eq("id", application_id)
             .limit(1)
             .execute()

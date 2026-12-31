@@ -229,7 +229,117 @@
   border-color: #2563eb;
 }
 
-/* ── Responsive ──────────────────────────────────────────────── */
+/* ── Interview column ────────────────────────────────────────── */
+
+.tracker-table th:nth-child(5) { width: 15%; }
+/* 6th column (interview) auto */
+
+.tracker-cell-interview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  align-items: flex-start;
+}
+
+.tracker-interview-btn {
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.tracker-interview-btn:hover {
+  background: #1d4ed8;
+}
+
+.tracker-interview-hint {
+  font-size: 0.85rem;
+  color: #9ca3af;
+  cursor: default;
+  display: inline-block;
+  padding: 0.2rem 0;
+}
+
+.tracker-feedback-btn {
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  background: #f9fafb;
+  color: #374151;
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.tracker-feedback-btn:hover {
+  background: #f3f4f6;
+}
+
+/* ── Feedback modal overlay ──────────────────────────────────── */
+
+.tracker-feedback-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 1rem;
+}
+
+.tracker-feedback-modal {
+  background: #fff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 560px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
+  direction: rtl;
+}
+
+.tracker-feedback-modal__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #e5e7eb;
+  flex-shrink: 0;
+}
+
+.tracker-feedback-modal__title {
+  font-size: 1.1rem;
+  color: #1e3a5f;
+  margin: 0;
+}
+
+.tracker-feedback-modal__close {
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  color: #374151;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.tracker-feedback-modal__close:hover {
+  background: #f3f4f6;
+}
+
+.tracker-feedback-modal__body {
+  padding: 1.25rem;
+  overflow-y: auto;
+}/* ── Responsive ──────────────────────────────────────────────── */
 
 @media (max-width: 480px) {
   .tracker-page {
@@ -248,4 +358,5 @@
     width: 100%;
     text-align: center;
   }
+
 }

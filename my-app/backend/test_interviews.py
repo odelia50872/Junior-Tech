@@ -889,6 +889,66 @@ class TestInterviewEndpoints(unittest.TestCase):
         print("PASS  rate limit: AI quota exhausted → 429 with Retry-After header")
 
 
+    # =========================================================================
+    # generate_general_questions — subtopic injection
+    # =========================================================================
+
+    def test_general_questions_injects_sampled_subtopics(self):
+        """
+        generate_general_questions() must sample exactly 3 distinct subtopics
+        from GENERAL_SUBTOPICS[domain] and pass them into the Gemini request
+        payload (user_text), plus 2 behavioral themes from _BEHAVIORAL_THEMES.
+        """
+        from services.interview_simulator import (
+            generate_general_questions,
+            GENERAL_SUBTOPICS,
+            _BEHAVIORAL_THEMES,
+        )
+
+        captured_bodies = []
+
+        def capture_gemini(body):
+            captured_bodies.append(body)
+            return _questions_json()
+
+        with patch(
+            "services.interview_simulator.call_gemini",
+            side_effect=capture_gemini,
+        ):
+            generate_general_questions("Backend")
+
+        self.assertEqual(len(captured_bodies), 1, "call_gemini must be called exactly once")
+
+        # The user-turn text is the second content part.
+        user_text = captured_bodies[0]["contents"][0]["parts"][0]["text"]
+
+        # Verify exactly 3 subtopics from the Backend pool appear in user_text.
+        found_tech = [
+            t for t in GENERAL_SUBTOPICS["Backend"] if t in user_text
+        ]
+        self.assertEqual(
+            len(found_tech), 3,
+            f"Expected 3 Backend subtopics injected, found {len(found_tech)}: {found_tech}",
+        )
+
+        # Verify exactly 2 behavioral themes appear in user_text.
+        found_behav = [
+            t for t in _BEHAVIORAL_THEMES if t in user_text
+        ]
+        self.assertEqual(
+            len(found_behav), 2,
+            f"Expected 2 behavioral themes injected, found {len(found_behav)}: {found_behav}",
+        )
+
+        # All 3 sampled subtopics must be distinct.
+        self.assertEqual(
+            len(set(found_tech)), 3,
+            "Sampled subtopics must be distinct",
+        )
+
+        print("PASS  generate_general_questions: injects 3 sampled subtopics and 2 behavioral themes into Gemini payload")
+
+
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
     buf = io.StringIO()

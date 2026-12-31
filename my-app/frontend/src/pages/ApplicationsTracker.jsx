@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AddApplicationModal from '../components/AddApplicationModal'
 import Pagination from '../components/Pagination'
+import InterviewFeedbackCard from '../components/InterviewFeedbackCard'
 import {
   getApplications,
   getApplicationsSummary,
@@ -36,6 +37,8 @@ export default function ApplicationsTracker() {
   const [query,     setQuery]     = useState({ filter: 'all', page: 1 })
   const [showModal, setShowModal] = useState(false)
   const [savingId,  setSavingId]  = useState(null)
+  // Feedback modal: holds the parsed feedback object (or null when closed)
+  const [feedbackModal, setFeedbackModal] = useState(null)
 
   function handleLogout() {
     localStorage.removeItem('jt_token')
@@ -201,11 +204,26 @@ export default function ApplicationsTracker() {
                 <th>תאריך הגשה</th>
                 <th>סטטוס</th>
                 <th>הערות</th>
+                <th>ראיון</th>
               </tr>
             </thead>
             <tbody>
               {applications.map(app => {
                 const meta = getStatusMeta(app.status)
+                const isInterview = app.status === 'interview'
+                const hasFeedback = Boolean(app.interview_feedback)
+                // Parse saved feedback (may be a JSON string from the DB)
+                let parsedFeedback = null
+                if (hasFeedback) {
+                  try {
+                    parsedFeedback = typeof app.interview_feedback === 'string'
+                      ? JSON.parse(app.interview_feedback)
+                      : app.interview_feedback
+                  } catch {
+                    parsedFeedback = null
+                  }
+                }
+
                 return (
                   <tr key={app.id} className={savingId === app.id ? 'tracker-row-saving' : ''}>
                     <td className="tracker-cell-title">{app.job_title}</td>
@@ -235,6 +253,33 @@ export default function ApplicationsTracker() {
                         }}
                       />
                     </td>
+                    <td className="tracker-cell-interview">
+                      {isInterview && (
+                        <button
+                          type="button"
+                          className="tracker-interview-btn"
+                          onClick={() => navigate(`/interview?mode=tailored&applicationId=${app.id}`)}
+                          title="התכונן/י לראיון"
+                        >
+                          🎤 התכונן/י
+                        </button>
+                      )}
+                      {!isInterview && (
+                        <span className="tracker-interview-hint" title="זמין בסטטוס הוזמן/ה לראיון">
+                          🔒
+                        </span>
+                      )}
+                      {hasFeedback && parsedFeedback && (
+                        <button
+                          type="button"
+                          className="tracker-feedback-btn"
+                          onClick={() => setFeedbackModal(parsedFeedback)}
+                          title="צפייה במשוב האחרון"
+                        >
+                          📋 משוב
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 )
               })}
@@ -260,6 +305,27 @@ export default function ApplicationsTracker() {
             loadSummary()
           }}
         />
+      )}
+
+      {feedbackModal && (
+        <div className="tracker-feedback-overlay" role="dialog" aria-modal="true" aria-label="משוב ראיון">
+          <div className="tracker-feedback-modal">
+            <div className="tracker-feedback-modal__header">
+              <h2 className="tracker-feedback-modal__title">משוב ראיון אחרון</h2>
+              <button
+                type="button"
+                className="tracker-feedback-modal__close"
+                onClick={() => setFeedbackModal(null)}
+                aria-label="סגור"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="tracker-feedback-modal__body">
+              <InterviewFeedbackCard feedback={feedbackModal} />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )

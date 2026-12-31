@@ -27,6 +27,7 @@ import AdminRoute              from './components/AdminRoute'
 import ContentHubPage          from './pages/ContentHubPage'
 import JobSummarizerPage       from './pages/JobSummarizerPage'
 import JobDetailsPage          from './pages/JobDetailsPage'
+import InterviewSimulatorPage  from './pages/InterviewSimulatorPage'
 
 export default function App() {
   return (
@@ -97,6 +98,13 @@ export default function App() {
       <Route path="/summarize" element={
         <ProtectedRoute role="junior">
           <JobSummarizerPage />
+        </ProtectedRoute>
+      } />
+
+      {/* ── US 4.1.1 / US 4.1.2: AI Interview Simulator (protected) ── */}
+      <Route path="/interview" element={
+        <ProtectedRoute role="junior">
+          <InterviewSimulatorPage />
         </ProtectedRoute>
       } />
     </Routes>

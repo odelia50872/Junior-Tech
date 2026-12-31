@@ -1,0 +1,91 @@
+/* ── InterviewFeedbackCard.css ───────────────────────────────── */
+
+.feedback-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  font-family: sans-serif;
+  direction: rtl;
+}
+
+/* ── Section base ────────────────────────────────────────────── */
+
+.feedback-section {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 1rem 1.25rem;
+  border-right: 4px solid transparent; /* accent overridden per section */
+}
+
+.feedback-section__heading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #1e3a5f;
+  margin: 0 0 0.75rem;
+}
+
+.feedback-section__icon {
+  font-size: 1.1rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.feedback-section__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.feedback-section__item {
+  font-size: 0.9rem;
+  color: #374151;
+  line-height: 1.55;
+  padding-right: 1.1rem;
+  position: relative;
+
+  /* BiDi: direction resolves from the item's own first strong character.
+     This keeps Hebrew text right-aligned and English-dominant terms LTR. */
+  unicode-bidi: isolate;
+  text-align: start;
+}
+
+.feedback-section__item::before {
+  content: '•';
+  position: absolute;
+  right: 0;
+  color: inherit; /* inherits accent from section colour */
+  font-weight: 700;
+}
+
+/* ── Per-section accent colours ─────────────────────────────── */
+
+.feedback-section--strengths {
+  border-right-color: #16a34a;
+}
+
+.feedback-section--strengths .feedback-section__item::before {
+  color: #16a34a;
+}
+
+.feedback-section--improvements {
+  border-right-color: #d97706;
+}
+
+.feedback-section--improvements .feedback-section__item::before {
+  color: #d97706;
+}
+
+.feedback-section--topics {
+  border-right-color: #2563eb;
+}
+
+.feedback-section--topics .feedback-section__item::before {
+  color: #2563eb;
+}
