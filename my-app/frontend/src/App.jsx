@@ -90,6 +90,9 @@ export default function App() {
       <Route path="/hub" element={
         <ProtectedRoute role="junior">
           <ContentHubPage />
+        </ProtectedRoute>
+      } />
+
       {/* ── US 2.2.1: AI job summarization (protected) ──────────── */}
       <Route path="/summarize" element={
         <ProtectedRoute role="junior">

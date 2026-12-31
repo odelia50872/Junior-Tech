@@ -5,18 +5,15 @@
  * Owner: Dev #2 (auth flow routing)
  */
 
-import React from 'react'
-import { useNavigate } from 'react-router-dom'
 import React, { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import './ContentManagerDashboard.css'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8001'
 
 export default function ContentManagerDashboard() {
-  const user     = JSON.parse(localStorage.getItem('jt_user') || '{}')
   const navigate = useNavigate()
-  const user = JSON.parse(localStorage.getItem('jt_user') || '{}')
-  // 'checking' | 'ok' | 'forbidden' | 'error'
+  const user     = JSON.parse(localStorage.getItem('jt_user') || '{}')
   const [access, setAccess] = useState('checking')
 
   function handleLogout() {

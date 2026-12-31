@@ -163,6 +163,7 @@
   color: #6b7280;
   padding: 3rem 0;
   font-size: 0.95rem;
+  direction: rtl;
 }
 
 /* ── Table ─────────────────────────────────────────────────── */
@@ -206,9 +207,10 @@
 
 .admin-td--actions {
   white-space: nowrap;
-  display: flex;
-  gap: 0.4rem;
-  align-items: center;
+}
+
+.admin-td--actions > * + * {
+  margin-right: 0.4rem;
 }
 
 /* ── Action buttons ────────────────────────────────────────── */
