@@ -167,9 +167,39 @@ docker exec juniortech_backend python test_job_scraper.py
 ```
 
 
+## Rate Limiting
+
+All AI endpoints and high-traffic API routes are protected by a fixed-window rate limiter (`backend/rate_limit.py`). No external service (Redis, etc.) is required — counters are kept in process memory.
+
+**Protected endpoints:**
+
+| Endpoint | Limit type |
+|---|---|
+| `POST /api/jobs/summarize` | AI limit (Gemini calls) |
+| `GET /api/jobs` | API limit |
+| `GET /api/jobs/{id}` | API limit |
+| `POST /api/applications` | API limit |
+
+**Key identification:** authenticated users are tracked by `user_id` (from the JWT). Anonymous requests are tracked by IP address (from `X-Forwarded-For` or the connection IP).
+
+**Exceeding a limit** returns `HTTP 429 Too Many Requests` with a `Retry-After` header (seconds until the window resets) and a Hebrew message in the response body.
+
+**Configuration via environment variables:**
+
+| Variable | Default | Description |
+|---|---|---|
+| `RATE_LIMIT_ENABLED` | `true` | Set to `false` to disable entirely |
+| `RATE_LIMIT_AI_PER_MINUTE` | `5` | AI endpoint: requests per minute per user |
+| `RATE_LIMIT_AI_PER_HOUR` | `20` | AI endpoint: requests per hour per user |
+| `RATE_LIMIT_AI_PER_DAY` | `50` | AI endpoint: requests per day per user |
+| `RATE_LIMIT_API_PER_MINUTE` | `60` | API endpoints: requests per minute per user |
+| `RATE_LIMIT_API_PER_HOUR` | `500` | API endpoints: requests per hour per user |
+
+`/health` and all public endpoints (landing stats, job preview) are not rate-limited.
+
 ---
 
-## Running with Docker
+
 
 ```bash
 # Start in the background

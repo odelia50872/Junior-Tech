@@ -1,8 +1,9 @@
-from fastapi import FastAPI, HTTPException, Depends, Query
+from fastapi import FastAPI, HTTPException, Depends, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from rate_limit import ai_rate_limit, api_rate_limit
 from dotenv import load_dotenv
 from supabase import create_client, Client
 from pydantic import BaseModel, EmailStr, HttpUrl, field_validator, model_validator
@@ -430,7 +431,7 @@ class SummarizeRequest(BaseModel):
 
 
 @app.post("/api/jobs/summarize")
-def summarize_job(body: SummarizeRequest) -> dict:
+def summarize_job(body: SummarizeRequest, _rl: None = Depends(ai_rate_limit)) -> dict:
     """
     Accepts a job-posting URL, scrapes it, and returns structured JobDetails
     extracted by the Gemini LLM via extract_job_details().
@@ -896,6 +897,7 @@ class CreateApplicationRequest(BaseModel):
 def create_application(
     body: CreateApplicationRequest,
     user_id: str = Depends(get_current_user_id),
+    _rl: None = Depends(api_rate_limit),
 ):
     """
     Creates a new application for the authenticated user.
@@ -1271,6 +1273,7 @@ async def list_jobs(
     scope: Optional[JobScope] = None,
     location: str = Query("", max_length=100),
     user_id: str = Depends(_require_job_viewer),
+    _rl: None = Depends(api_rate_limit),
 ):
     """
     Jobs board (US 2.1.1) — one page (20 jobs at most) of the active jobs,
@@ -1330,7 +1333,7 @@ def _load_jobs_page(page: int, page_size: int, search: str, domain: Optional[str
 
 
 @app.get("/api/jobs/{job_id}")
-def get_job_details(job_id: str, user_id: str = Depends(_require_job_viewer)):
+def get_job_details(job_id: str, user_id: str = Depends(_require_job_viewer), _rl: None = Depends(api_rate_limit)):
     """
     S6 — full job details + the company's anonymous response stats.
     Requires a logged-in junior or content manager (JWT + role checked
