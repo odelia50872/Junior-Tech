@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Literal, get_args
 import os
+import json
 import threading
 import time
 import uuid
@@ -37,6 +38,16 @@ from services.response_rate_job import (
     MIN_APPLICATIONS_FOR_STATS,
     start_response_rate_scheduler,
     stop_response_rate_scheduler,
+)
+from services.interview_simulator import (
+    generate_tailored_questions,
+    generate_general_questions,
+    generate_interview_feedback,
+    InterviewQuestion,
+    InterviewFeedback,
+    InterviewParseError,
+    InterviewValidationError,
+    ALLOWED_DOMAINS,
 )
 
 load_dotenv()
@@ -1362,3 +1373,315 @@ def get_job_details(job_id: str, user_id: str = Depends(_require_job_viewer), _r
     job["company_name"] = company.get("name")
 
     return {"job": job, "response_stats": company_response_stats(company)}
+
+
+# ── Interview Simulator (Tasks #75/#76 — US 4.1.1 / US 4.1.2) ───────────────
+
+# ── Shared error-mapping helper ───────────────────────────────────────────────
+
+def _map_interview_llm_error(e: LLMError) -> HTTPException:
+    """Mirror the /api/jobs/summarize status-code mapping for LLMError."""
+    status = 429 if e.status_code == 429 else 502
+    return HTTPException(status_code=status, detail=str(e))
+
+
+def _map_db_error(e: Exception) -> HTTPException:
+    """Map Postgres error codes to HTTP status codes (same convention as Task 61)."""
+    err = str(e).lower()
+    if "22p02" in err or "invalid input syntax" in err:
+        return HTTPException(status_code=422, detail=f"Invalid input: {str(e)}")
+    if "23503" in err or "foreign" in err:
+        return HTTPException(status_code=400, detail=f"FK violation: {str(e)}")
+    return HTTPException(status_code=500, detail=f"DB error: {str(e)}")
+
+
+# ── Request / response models ─────────────────────────────────────────────────
+
+class TailoredStartRequest(BaseModel):
+    application_id: str
+
+    @field_validator("application_id")
+    @classmethod
+    def validate_uuid(cls, v: str) -> str:
+        try:
+            uuid.UUID(v)
+        except ValueError:
+            raise ValueError("application_id must be a valid UUID")
+        return v
+
+
+class GeneralStartRequest(BaseModel):
+    domain: Literal["Frontend", "Backend", "QA", "Fullstack"]
+
+
+class FeedbackRequest(BaseModel):
+    mode: Literal["tailored", "general"]
+    application_id: Optional[str] = None
+    domain: Optional[Literal["Frontend", "Backend", "QA", "Fullstack"]] = None
+    job_title: Optional[str] = None
+    questions: list[InterviewQuestion]
+    answers: list[str]
+
+    @field_validator("application_id")
+    @classmethod
+    def validate_app_uuid(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            try:
+                uuid.UUID(v)
+            except ValueError:
+                raise ValueError("application_id must be a valid UUID")
+        return v
+
+    @field_validator("questions")
+    @classmethod
+    def validate_question_count(cls, v: list) -> list:
+        if len(v) != 5:
+            raise ValueError("questions must contain exactly 5 items")
+        return v
+
+    @field_validator("answers")
+    @classmethod
+    def validate_answers(cls, v: list[str]) -> list[str]:
+        if len(v) != 5:
+            raise ValueError("answers must contain exactly 5 items")
+        for i, a in enumerate(v):
+            if not a.strip():
+                raise ValueError(f"answer at index {i} must not be blank")
+        return v
+
+    @model_validator(mode="after")
+    def cross_validate_mode_fields(self) -> "FeedbackRequest":
+        if self.mode == "tailored" and not self.application_id:
+            raise ValueError(
+                "application_id is required when mode is 'tailored'"
+            )
+        if self.mode == "general" and not self.domain:
+            raise ValueError(
+                "domain is required when mode is 'general'"
+            )
+        return self
+
+
+# ── Helper: fetch and authorise application ───────────────────────────────────
+
+def _fetch_authorised_application(
+    application_id: str,
+    current_user_id: str,
+) -> dict:
+    """
+    Fetch the application row and enforce ownership + status == 'interview'.
+
+    Returns the application dict on success.
+    Raises 404 / 403 / 400 as appropriate.
+    """
+    try:
+        res = (
+            supabase.table("applications")
+            .select("*")
+            .eq("id", application_id)
+            .limit(1)
+            .execute()
+        )
+    except Exception as e:
+        raise _map_db_error(e)
+
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    app_row = res.data[0]
+
+    if app_row.get("user_id") != current_user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    if app_row.get("status") != "interview":
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Interview simulation is only available for applications with "
+                "status 'interview'. "
+                f"Current status: '{app_row.get('status')}'."
+            ),
+        )
+
+    return app_row
+
+
+# ── POST /api/interviews/tailored/start ──────────────────────────────────────
+
+@app.post("/api/interviews/tailored/start")
+def start_tailored_interview(
+    body: TailoredStartRequest,
+    current_user_id: str = Depends(get_current_user_id),
+    _rl: None = Depends(ai_rate_limit),
+):
+    """
+    US 4.1.1 — Start a tailored mock interview for an application that has
+    been invited to interview (status == 'interview').
+    """
+    app_row = _fetch_authorised_application(body.application_id, current_user_id)
+
+    # ── Build job_context ────────────────────────────────────────────────────
+    job_context: dict = {
+        "job_title":       app_row.get("job_title"),
+        "job_description": app_row.get("job_description"),
+        "personal_notes":  app_row.get("personal_notes"),
+    }
+    company_name: Optional[str] = None
+
+    # Optional enrichment from jobs table.
+    if app_row.get("job_id"):
+        try:
+            job_res = (
+                supabase.table("jobs")
+                .select(
+                    "title, description, requirements, technologies, "
+                    "domain, experience_level, category"
+                )
+                .eq("id", app_row["job_id"])
+                .limit(1)
+                .execute()
+            )
+            if job_res.data:
+                job_row = job_res.data[0]
+                job_context.update({
+                    "job_title":       job_row.get("title") or job_context.get("job_title"),
+                    "job_description": job_row.get("description"),
+                    "requirements":    job_row.get("requirements"),
+                    "technologies":    job_row.get("technologies"),
+                    "domain":          job_row.get("domain"),
+                    "experience_level": job_row.get("experience_level"),
+                    "category":        job_row.get("category"),
+                })
+        except Exception:
+            # Gracefully skip if the jobs row is missing or inaccessible.
+            pass
+
+    # Optional company name lookup.
+    if app_row.get("company_id"):
+        try:
+            co_res = (
+                supabase.table("companies")
+                .select("name")
+                .eq("id", app_row["company_id"])
+                .limit(1)
+                .execute()
+            )
+            if co_res.data:
+                company_name = co_res.data[0].get("name")
+                job_context["company_name"] = company_name
+        except Exception:
+            pass
+
+    # ── Generate questions ───────────────────────────────────────────────────
+    try:
+        questions = generate_tailored_questions(job_context)
+    except LLMError as e:
+        raise _map_interview_llm_error(e)
+    except (InterviewParseError, InterviewValidationError) as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+    return {
+        "mode":           "tailored",
+        "application_id": body.application_id,
+        "job_title":      job_context.get("job_title"),
+        "company_name":   company_name,
+        "questions":      [q.model_dump() for q in questions],
+    }
+
+
+# ── POST /api/interviews/general/start ───────────────────────────────────────
+
+@app.post("/api/interviews/general/start")
+def start_general_interview(
+    body: GeneralStartRequest,
+    current_user_id: str = Depends(get_current_user_id),
+    _rl: None = Depends(ai_rate_limit),
+):
+    """
+    US 4.1.2 — Start a general mock interview for a given domain.
+    No DB query or status check required.
+    """
+    try:
+        questions = generate_general_questions(body.domain)
+    except LLMError as e:
+        raise _map_interview_llm_error(e)
+    except (InterviewParseError, InterviewValidationError) as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+    return {
+        "mode":      "general",
+        "domain":    body.domain,
+        "questions": [q.model_dump() for q in questions],
+    }
+
+
+# ── POST /api/interviews/feedback ────────────────────────────────────────────
+
+@app.post("/api/interviews/feedback")
+def submit_interview_feedback(
+    body: FeedbackRequest,
+    current_user_id: str = Depends(get_current_user_id),
+    _rl: None = Depends(ai_rate_limit),
+):
+    """
+    Generate AI feedback for a completed mock interview session.
+
+    Tailored mode: re-verifies ownership + status, persists feedback to DB.
+    General mode: stateless — no DB reads or writes.
+    """
+    questions_as_dicts = [q.model_dump() for q in body.questions]
+    answers = body.answers
+
+    if body.mode == "tailored":
+        # Re-verify ownership and status before calling Gemini.
+        app_row = _fetch_authorised_application(body.application_id, current_user_id)
+
+        job_title = body.job_title or app_row.get("job_title")
+
+        try:
+            feedback = generate_interview_feedback(
+                mode="tailored",
+                questions=questions_as_dicts,
+                answers=answers,
+                job_title=job_title,
+            )
+        except LLMError as e:
+            raise _map_interview_llm_error(e)
+        except (InterviewParseError, InterviewValidationError) as e:
+            raise HTTPException(status_code=502, detail=str(e))
+
+        # Persist feedback JSON to applications.interview_feedback.
+        feedback_json = json.dumps(feedback.model_dump(), ensure_ascii=False)
+        try:
+            supabase.table("applications").update(
+                {"interview_feedback": feedback_json}
+            ).eq("id", body.application_id).eq("user_id", current_user_id).execute()
+        except Exception as e:
+            raise _map_db_error(e)
+
+        return {
+            "mode":           "tailored",
+            "application_id": body.application_id,
+            "feedback":       feedback.model_dump(),
+            "saved":          True,
+        }
+
+    else:  # general
+        try:
+            feedback = generate_interview_feedback(
+                mode="general",
+                questions=questions_as_dicts,
+                answers=answers,
+                domain=body.domain,
+            )
+        except LLMError as e:
+            raise _map_interview_llm_error(e)
+        except (InterviewParseError, InterviewValidationError) as e:
+            raise HTTPException(status_code=502, detail=str(e))
+
+        return {
+            "mode":     "general",
+            "domain":   body.domain,
+            "feedback": feedback.model_dump(),
+            "saved":    False,
+        }
