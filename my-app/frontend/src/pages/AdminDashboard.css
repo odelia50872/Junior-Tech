@@ -313,3 +313,86 @@
 }
 
 .admin-modal__btn-cancel:hover { background: #f3f4f6; }
+
+/* ── Focus visible ─────────────────────────────────────────── */
+.admin-logout-btn:focus-visible,
+.admin-add-btn:focus-visible,
+.admin-retry-btn:focus-visible,
+.admin-action-btn:focus-visible,
+.admin-confirm__delete-btn:focus-visible,
+.admin-modal__btn-cancel:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.admin-tab:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* ── Responsive ────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .admin-page {
+    padding: 1.25rem 1rem;
+  }
+
+  .admin-title {
+    font-size: 1.3rem;
+  }
+
+  .admin-td {
+    max-width: 160px;
+  }
+}
+
+@media (max-width: 480px) {
+  .admin-page {
+    padding: 1rem 0.75rem;
+  }
+
+  .admin-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .admin-header__right,
+  .admin-header__left {
+    flex-wrap: wrap;
+  }
+
+  .admin-title {
+    font-size: 1.15rem;
+  }
+
+  .admin-tabs {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+
+  .admin-tab {
+    padding: 0.55rem 1rem;
+    font-size: 0.875rem;
+  }
+
+  .admin-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .admin-td--actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
+  }
+
+  .admin-confirm {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 375px) {
+  .admin-add-btn {
+    width: 100%;
+    text-align: center;
+  }
+}

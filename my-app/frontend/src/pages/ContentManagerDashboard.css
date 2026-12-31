@@ -99,3 +99,70 @@
   color: #9ca3af;
   font-size: 0.9rem;
 }
+
+/* ── Enter button ──────────────────────────────────────────── */
+.cm-enter-btn {
+  padding: 0.65rem 2rem;
+  border-radius: 8px;
+  border: none;
+  background: #2563eb;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.cm-enter-btn:hover { background: #1d4ed8; }
+
+/* ── Focus visible ─────────────────────────────────────────── */
+.logout-btn:focus-visible,
+.cm-enter-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.manage-card:focus-visible {
+  outline: 2px solid #92400e;
+  outline-offset: 3px;
+}
+
+/* ── Responsive ────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .cm-page {
+    padding: 1.25rem 1rem;
+    max-width: 100%;
+  }
+
+  .cm-title {
+    font-size: 1.4rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .cm-page {
+    padding: 1rem 0.75rem;
+  }
+
+  .cm-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .cm-title {
+    font-size: 1.2rem;
+  }
+
+  .welcome-title {
+    font-size: 1.3rem;
+  }
+
+  .manage-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cm-enter-btn {
+    width: 100%;
+  }
+}

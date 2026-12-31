@@ -12,7 +12,7 @@
  *   { key: string, label: string, type: 'text'|'textarea'|'select'|'checkbox'|'datetime-local', options?: string[], required?: bool }
  */
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import './AdminModal.css'
 
 export default function AdminModal({ title, fields, initialData = {}, onSave, onClose }) {
@@ -26,6 +26,12 @@ export default function AdminModal({ title, fields, initialData = {}, onSave, on
   const [errors,  setErrors]  = useState({})
   const [saving,  setSaving]  = useState(false)
   const [apiError, setApiError] = useState('')
+
+  useEffect(() => {
+    function handleKey(e) { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [onClose])
 
   function handleChange(key, value) {
     setForm(prev => ({ ...prev, [key]: value }))
@@ -59,10 +65,10 @@ export default function AdminModal({ title, fields, initialData = {}, onSave, on
 
   return (
     <div className="admin-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="admin-modal" role="dialog" aria-modal="true">
+      <div className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-heading">
 
         <div className="admin-modal__header">
-          <h2 className="admin-modal__title">{title}</h2>
+          <h2 className="admin-modal__title" id="admin-modal-heading">{title}</h2>
           <button className="admin-modal__close" onClick={onClose} type="button" aria-label="סגור">✕</button>
         </div>
 
