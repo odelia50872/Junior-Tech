@@ -79,13 +79,17 @@ export default function AdminDashboard() {
       <hr className="admin-divider" />
 
       {/* ── Tabs ───────────────────────────────────────────── */}
-      <nav className="admin-tabs">
+      <nav className="admin-tabs" role="tablist" aria-label="קטגוריות ניהול">
         {TABS.map(t => (
           <button
             key={t.key}
             className={`admin-tab ${tab === t.key ? 'admin-tab--active' : ''}`}
             onClick={() => setTab(t.key)}
             type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            aria-controls={`admin-panel-${t.key}`}
+            id={`admin-tab-${t.key}`}
           >
             {t.label}
           </button>
@@ -94,9 +98,15 @@ export default function AdminDashboard() {
 
       {/* ── Tab content ────────────────────────────────────── */}
       <div className="admin-content">
-        {tab === 'jobs'     && <JobsTab />}
-        {tab === 'articles' && <ArticlesTab />}
-        {tab === 'meetups'  && <MeetupsTab />}
+        <div id="admin-panel-jobs" role="tabpanel" aria-labelledby="admin-tab-jobs" hidden={tab !== 'jobs'}>
+          <JobsTab />
+        </div>
+        <div id="admin-panel-articles" role="tabpanel" aria-labelledby="admin-tab-articles" hidden={tab !== 'articles'}>
+          <ArticlesTab />
+        </div>
+        <div id="admin-panel-meetups" role="tabpanel" aria-labelledby="admin-tab-meetups" hidden={tab !== 'meetups'}>
+          <MeetupsTab />
+        </div>
       </div>
 
     </div>
@@ -219,6 +229,7 @@ function TabShell({ fetchFn, createFn, updateFn, deleteFn, fields, columns, rowK
                       className="admin-action-btn admin-action-btn--edit"
                       onClick={() => setModal({ mode: 'edit', item })}
                       type="button"
+                      aria-label={`ערוך פריט`}
                     >
                       ✏️ ערוך
                     </button>
@@ -226,6 +237,7 @@ function TabShell({ fetchFn, createFn, updateFn, deleteFn, fields, columns, rowK
                       className="admin-action-btn admin-action-btn--delete"
                       onClick={() => setConfirm({ id: item.id })}
                       type="button"
+                      aria-label={`מחק פריט`}
                     >
                       🗑️ מחק
                     </button>

@@ -39,7 +39,7 @@ export default function ContentHubPage() {
       <header className="hub-header">
         <div className="hub-header__top">
           <h1 className="hub-title">📚 מאמרים ומפגשים</h1>
-          <button className="hub-back-btn" onClick={() => navigate('/dashboard')} type="button">
+          <button className="hub-back-btn" onClick={() => navigate('/dashboard')} type="button" aria-label="חזרה לדשבורד">
             ← חזרה לדשבורד
           </button>
         </div>
@@ -49,11 +49,15 @@ export default function ContentHubPage() {
       <hr className="hub-divider" />
 
       {/* Tabs */}
-      <nav className="hub-tabs">
+      <nav className="hub-tabs" role="tablist" aria-label="קטגוריות תוכן">
         <button
           className={`hub-tab ${tab === 'articles' ? 'hub-tab--active' : ''}`}
           onClick={() => setTab('articles')}
           type="button"
+          role="tab"
+          aria-selected={tab === 'articles'}
+          aria-controls="hub-panel-articles"
+          id="hub-tab-articles"
         >
           📝 מאמרים
         </button>
@@ -61,13 +65,32 @@ export default function ContentHubPage() {
           className={`hub-tab ${tab === 'meetups' ? 'hub-tab--active' : ''}`}
           onClick={() => setTab('meetups')}
           type="button"
+          role="tab"
+          aria-selected={tab === 'meetups'}
+          aria-controls="hub-panel-meetups"
+          id="hub-tab-meetups"
         >
           📅 מפגשים
         </button>
       </nav>
 
       <div className="hub-content">
-        {tab === 'articles' ? <ArticlesTab /> : <MeetupsTab />}
+        <div
+          id="hub-panel-articles"
+          role="tabpanel"
+          aria-labelledby="hub-tab-articles"
+          hidden={tab !== 'articles'}
+        >
+          <ArticlesTab />
+        </div>
+        <div
+          id="hub-panel-meetups"
+          role="tabpanel"
+          aria-labelledby="hub-tab-meetups"
+          hidden={tab !== 'meetups'}
+        >
+          <MeetupsTab />
+        </div>
       </div>
     </div>
   )
@@ -170,16 +193,24 @@ function ArticleCard({ article, onOpen }) {
 
 function ArticleModal({ article, onClose }) {
   const style = categoryStyle(article.topic)
+
+  // Close on Escape
+  React.useEffect(() => {
+    function onKey(e) { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   return (
     <div className="hub-modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="hub-modal" role="dialog" aria-modal="true">
+      <div className="hub-modal" role="dialog" aria-modal="true" aria-labelledby="hub-modal-title">
         <div className="hub-modal__header">
           <span className="hub-category-badge" style={{ background: style.bg, color: style.color }}>
             {article.topic || 'כללי'}
           </span>
-          <button className="hub-modal__close" onClick={onClose} aria-label="סגור">✕</button>
+          <button className="hub-modal__close" onClick={onClose} aria-label="סגור חלון">✕</button>
         </div>
-        <h2 className="hub-modal__title" dir="auto">{article.title}</h2>
+        <h2 className="hub-modal__title" id="hub-modal-title" dir="auto">{article.title}</h2>
         <p className="hub-modal__date">פורסם: {formatArticleDate(article.created_at)}</p>
         <div className="hub-modal__body" dir="auto">{article.body || 'אין תוכן זמין.'}</div>
       </div>

@@ -99,3 +99,41 @@
   color: #9ca3af;
   font-size: 0.9rem;
 }
+
+/* ── Focus-visible outlines ────────────────────────────────── */
+.logout-btn:focus-visible,
+.manage-card:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* ── Responsive: 768px ─────────────────────────────────────── */
+@media (max-width: 768px) {
+  .cm-page {
+    padding: 1.25rem 1rem;
+  }
+
+  .cm-header {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .cm-title {
+    font-size: 1.4rem;
+  }
+
+  .logout-btn {
+    min-height: 44px;
+  }
+
+  .manage-grid {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+}
+
+/* ── Responsive: 480px ─────────────────────────────────────── */
+@media (max-width: 480px) {
+  .manage-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
