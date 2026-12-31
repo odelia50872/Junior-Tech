@@ -27,6 +27,33 @@
   margin-bottom: 1.5rem;
 }
 
+.tracker-welcome__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.tracker-back-btn {
+  padding: 0.4rem 1rem;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: #374151;
+  direction: ltr;
+}
+
+.tracker-back-btn:hover {
+  background: #f3f4f6;
+}
+
+.tracker-back-btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
 .tracker-subtitle {
   color: #6b7280;
   margin: 0.3rem 0 0;
@@ -200,4 +227,25 @@
 .tracker-status-select:focus {
   outline: none;
   border-color: #2563eb;
+}
+
+/* ── Responsive ──────────────────────────────────────────────── */
+
+@media (max-width: 480px) {
+  .tracker-page {
+    padding: 1rem 0.75rem;
+  }
+
+  .tracker-welcome__top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+}
+
+@media (max-width: 375px) {
+  .tracker-back-btn {
+    width: 100%;
+    text-align: center;
+  }
 }
