@@ -113,3 +113,52 @@
   background: #dbeafe;
 }
 
+/* ── Focus visible ─────────────────────────────────────────── */
+.jobs-board__back-btn:focus-visible,
+.jobs-board__empty-reset:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+/* ── Responsive ────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .jobs-board {
+    padding: 1.25rem 1rem;
+  }
+
+  .jobs-board__title {
+    font-size: 1.4rem;
+  }
+
+  .jobs-board__grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .jobs-board {
+    padding: 1rem 0.75rem;
+  }
+
+  .jobs-board__header-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .jobs-board__title {
+    font-size: 1.25rem;
+  }
+
+  .jobs-board__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 375px) {
+  .jobs-board__back-btn {
+    width: 100%;
+    text-align: center;
+  }
+}
+

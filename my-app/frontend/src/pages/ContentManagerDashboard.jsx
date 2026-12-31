@@ -22,8 +22,6 @@ export default function ContentManagerDashboard() {
     window.location.href = '/'
   }
 
-  // The role is verified by the server (GET /api/content), not only by
-  // ProtectedRoute, which reads localStorage and can be edited by the user.
   useEffect(() => {
     const token = localStorage.getItem('jt_token')
     fetch(`${API_URL}/api/content`, { headers: { Authorization: `Bearer ${token}` } })
@@ -55,7 +53,7 @@ export default function ContentManagerDashboard() {
     <div className="cm-page">
       <header className="cm-header">
         <h1 className="cm-title">JuniorTech 🚀 — ניהול תוכן</h1>
-        <button onClick={handleLogout} className="logout-btn">התנתקות</button>
+        <button onClick={handleLogout} className="logout-btn" aria-label="התנתקות מהמערכת">התנתקות</button>
       </header>
 
       <hr className="cm-divider" />
@@ -74,16 +72,7 @@ export default function ContentManagerDashboard() {
       <div style={{ textAlign: 'center', marginTop: '1.5rem' }}>
         <button
           onClick={() => navigate('/admin')}
-          style={{
-            padding: '0.65rem 2rem',
-            borderRadius: '8px',
-            border: 'none',
-            background: '#2563eb',
-            color: '#fff',
-            fontSize: '1rem',
-            fontWeight: '600',
-            cursor: 'pointer',
-          }}
+          className="cm-enter-btn"
         >
           כניסה לממשק הניהול →
         </button>
@@ -96,8 +85,15 @@ export default function ContentManagerDashboard() {
 
 function ManageCard({ emoji, title, desc, onClick }) {
   return (
-    <div className="manage-card" onClick={onClick} style={{ cursor: 'pointer' }}>
-      <span className="card-emoji">{emoji}</span>
+    <div
+      className="manage-card"
+      onClick={onClick}
+      role="button"
+      tabIndex={0}
+      onKeyDown={e => e.key === 'Enter' && onClick()}
+      aria-label={title}
+    >
+      <span className="card-emoji" aria-hidden="true">{emoji}</span>
       <span className="card-title">{title}</span>
       <span className="card-desc">{desc}</span>
     </div>

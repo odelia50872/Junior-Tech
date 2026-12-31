@@ -148,6 +148,17 @@ function TabShell({ fetchFn, createFn, updateFn, deleteFn, fields, columns, rowK
     return () => clearTimeout(t)
   }, [toast])
 
+  // Close modal/confirm on Escape
+  useEffect(() => {
+    function handleKey(e) {
+      if (e.key !== 'Escape') return
+      if (modal) setModal(null)
+      else if (confirm) setConfirm(null)
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [modal, confirm])
+
   async function handleSave(formData) {
     if (modal.mode === 'add') {
       const result = await createFn(formData)
@@ -263,8 +274,8 @@ function TabShell({ fetchFn, createFn, updateFn, deleteFn, fields, columns, rowK
       {/* Delete confirmation */}
       {confirm && (
         <div className="admin-modal-overlay" onClick={e => e.target === e.currentTarget && setConfirm(null)}>
-          <div className="admin-confirm">
-            <p className="admin-confirm__msg">האם למחוק את הפריט? פעולה זו אינה הפיכה.</p>
+          <div className="admin-confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+            <p className="admin-confirm__msg" id="confirm-title">האם למחוק את הפריט? פעולה זו אינה הפיכה.</p>
             <div className="admin-confirm__actions">
               <button className="admin-modal__btn-cancel" onClick={() => setConfirm(null)}>ביטול</button>
               <button className="admin-confirm__delete-btn" onClick={() => handleDelete(confirm.id)}>מחק</button>

@@ -124,3 +124,18 @@
   outline-offset: 2px;
   border-radius: 12px;
 }
+
+/* ── Responsive ────────────────────────────────────────────── */
+@media (max-width: 480px) {
+  .job-card {
+    padding: 1rem 1.1rem;
+  }
+
+  .job-card__top {
+    flex-wrap: wrap;
+  }
+
+  .job-card__title {
+    font-size: 0.95rem;
+  }
+}
